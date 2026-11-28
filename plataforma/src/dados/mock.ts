@@ -2319,8 +2319,19 @@ interface CompromissoExemplo {
   diaInteiro: boolean;
   clienteId: string | null;
   responsavelId: string | null;
+  /** Quem vai, em lista (0091). Opcional para as linhas antigas do exemplo. */
+  pessoasIds?: string[];
+  convidarCliente?: boolean;
   local: string | null;
   observacao: string | null;
+}
+
+/** O contato que recebe o convite, no modo exemplo (0091). */
+export function contatoDeAgendaExemplo(clienteId: string) {
+  const c = CLIENTES.find((x) => x.cliente.id === clienteId);
+  const contato = c?.contatos.find((x) => x.papel === 'principal' && x.email)
+    ?? c?.contatos.find((x) => !!x.email);
+  return contato ? { nome: contato.nome, email: contato.email } : null;
 }
 
 let seqComp = 0;
@@ -2360,7 +2371,9 @@ export function criarCompromissoExemplo(c: CompromissoNovo): string {
     horaFim: c.diaInteiro ? null : (c.horaFim || null),
     diaInteiro: c.diaInteiro,
     clienteId: c.clienteId,
-    responsavelId: c.responsavelId,
+    responsavelId: c.pessoasIds[0] ?? null,
+    pessoasIds: [...c.pessoasIds],
+    convidarCliente: c.convidarCliente && !!c.clienteId,
     local: c.local?.trim() || null,
     observacao: c.observacao?.trim() || null,
   });
@@ -2381,6 +2394,8 @@ export function compromissoExemplo(id: string): CompromissoNaFicha {
     fuso: 'America/Sao_Paulo',
     clienteId: k.clienteId,
     responsavelId: k.responsavelId,
+    pessoasIds: k.pessoasIds ?? (k.responsavelId ? [k.responsavelId] : []),
+    convidarCliente: k.convidarCliente ?? false,
     local: k.local,
     observacao: k.observacao,
     origem: 'astart',
@@ -2402,7 +2417,9 @@ export function editarCompromissoExemplo(id: string, c: CompromissoNovo): void {
   k.hora = c.diaInteiro ? null : (c.hora || null);
   k.horaFim = c.diaInteiro ? null : (c.horaFim || null);
   k.clienteId = c.clienteId;
-  k.responsavelId = c.responsavelId;
+  k.responsavelId = c.pessoasIds[0] ?? null;
+  k.pessoasIds = [...c.pessoasIds];
+  k.convidarCliente = c.convidarCliente && !!c.clienteId;
   k.local = c.local?.trim() || null;
   k.observacao = c.observacao?.trim() || null;
 }

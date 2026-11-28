@@ -91,6 +91,40 @@ cobrar(await marcar.isDisabled(), 'e o botão nasce desligado, sem título');
 await p.fill('#k-titulo', 'Reunião com a Publika');
 await p.fill('#k-hora', '15:30');
 await p.fill('#k-local', 'Sala da agência');
+
+// QUEM VAI — MAIS DE UMA PESSOA (0091).
+//
+// A dona: "as vezes na captacao vai eu e a Raquel, vai eu e outra pessoa".
+// Era um seletor de uma so, e o roteiro nem olhava para ele.
+//
+// Caixas de marcar, e nao `<select multiple>`: no telefone o seletor de
+// varios exige segurar e arrastar. A verificacao e a MESMA do contrato e do
+// quadro de tarefas — marcar duas, e desmarcar ter de desmarcar.
+{
+  const quemVai = p.locator('fieldset', { has: p.locator('legend', { hasText: 'Quem vai' }) });
+  const pessoas = quemVai.locator('button');
+  const quantas = await pessoas.count();
+  if (quantas < 2) {
+    falhas.push(`so ha ${quantas} pessoa(s) para marcar em "quem vai"`);
+  } else {
+    await pessoas.nth(0).click();
+    await pessoas.nth(1).click();
+    await p.waitForTimeout(200);
+    const marcadas = await quemVai.locator('button[aria-pressed="true"]').count();
+    if (marcadas !== 2) falhas.push(`marquei duas pessoas e ficaram ${marcadas}`);
+    cobrar((await corpo()).includes('recebe um convite por e-mail'),
+      'a tela avisa que quem for marcado recebe convite');
+    // Botao que so liga vira armadilha.
+    await pessoas.nth(1).click();
+    await p.waitForTimeout(200);
+    if ((await quemVai.locator('button[aria-pressed="true"]').count()) !== 1) {
+      falhas.push('clicar de novo nao desmarcou a pessoa');
+    }
+    await pessoas.nth(1).click();
+    await p.waitForTimeout(200);
+  }
+}
+
 await p.waitForTimeout(200);
 await marcar.click();
 await p.waitForTimeout(1400);
@@ -193,5 +227,17 @@ await ctx.close();
 }
 
 await b.close();
-console.log(falhas.length ? `\n${falhas.length} falha(s)` : '\nA agenda em calendário esta de pe.');
+// A LISTA, e nao so a conta.
+//
+// Este arquivo imprimia "1 falha(s)" e mais nada quando a falha vinha de um
+// `falhas.push` direto (as que nao passam pelo `cobrar`, que ja imprime).
+// Descobri sabotando o desmarcar de "quem vai": o roteiro ficou vermelho sem
+// dizer o que quebrou. Vermelho que nao explica custa uma investigacao cada
+// vez que acontece.
+if (falhas.length) {
+  console.log(`\n${falhas.length} falha(s):`);
+  for (const f of falhas) console.log(`  · ${f}`);
+} else {
+  console.log('\nA agenda em calendário esta de pe.');
+}
 process.exit(falhas.length ? 1 : 0);

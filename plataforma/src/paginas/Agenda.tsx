@@ -27,12 +27,12 @@ import { Botao } from '../componentes/Botao';
 import { Campo, Entrada, Escolha } from '../componentes/Campo';
 import { Carregando, Falhou } from '../componentes/Estado';
 import {
-  agenda, apagarCompromisso, compromisso as pedirCompromisso, criarCompromisso,
-  editarCompromisso, equipeEConvites, listaClientes,
+  agenda, apagarCompromisso, compromisso as pedirCompromisso, contatoDeAgendaDoCliente,
+  criarCompromisso, editarCompromisso, equipeEConvites, listaClientes,
 } from '../dados/api';
 import { diaMes, porExtenso } from '../formato';
 import type {
-  ClienteNaLista, CompromissoNaFicha, EventoNaAgenda, PessoaDaEquipe,
+  ClienteNaLista, CompromissoNaFicha, ContatoDeAgenda, EventoNaAgenda, PessoaDaEquipe,
 } from '../dados/tipos';
 
 type Tipo = EventoNaAgenda['tipo'];
@@ -103,7 +103,10 @@ function diasDaGrade(mes: string): string[] {
 
 const VAZIO = {
   titulo: '', dia: hojeISO(), hora: '', horaFim: '', diaInteiro: false,
-  cliente: '', responsavel: '', local: '', observacao: '',
+  // QUEM VAI virou lista (0091). A dona: "as vezes na captacao vai eu e a
+  // Raquel, vai eu e outra pessoa".
+  cliente: '', pessoas: [] as string[], convidarCliente: false,
+  local: '', observacao: '',
 };
 
 export function Agenda() {
@@ -114,6 +117,15 @@ export function Agenda() {
   const [so, setSo] = useState<Tipo | 'tudo'>('tudo');
   const [clientes, setClientes] = useState<ClienteNaLista[]>([]);
   const [equipe, setEquipe] = useState<PessoaDaEquipe[]>([]);
+  /**
+   * Quem recebe o convite pelo lado do cliente.
+   *
+   * Buscado quando ela escolhe o cliente, e escrito na tela junto da caixa de
+   * marcar. Convidar o cliente e uma acao que sai da plataforma e chega na
+   * caixa de entrada de outra pessoa: marcar sem ver para quem vai e o jeito
+   * de convidar o cliente errado.
+   */
+  const [contatoCliente, setContatoCliente] = useState<ContatoDeAgenda | null>(null);
 
   /** Nulo = fechado; string vazia = marcando; id = corrigindo aquele. */
   const [aberto, setAberto] = useState<string | null>(null);
@@ -163,7 +175,8 @@ export function Agenda() {
         horaFim: k.horaFim ?? '',
         diaInteiro: k.diaInteiro,
         cliente: k.clienteId ?? '',
-        responsavel: k.responsavelId ?? '',
+        pessoas: k.pessoasIds,
+        convidarCliente: k.convidarCliente,
         local: k.local ?? '',
         observacao: k.observacao ?? '',
       });
@@ -172,6 +185,20 @@ export function Agenda() {
       setErro(x instanceof Error ? x.message : 'Não consegui abrir o compromisso.');
     }
   }
+
+  useEffect(() => {
+    if (!f.cliente) {
+      setContatoCliente(null);
+      return;
+    }
+    let valeu = true;
+    void contatoDeAgendaDoCliente(f.cliente)
+      .then((x) => { if (valeu) setContatoCliente(x); })
+      // Falhar aqui nao pode travar o formulario: sem o nome, a caixa fica
+      // desabilitada dizendo que nao ha contato, que e o lado seguro.
+      .catch(() => { if (valeu) setContatoCliente(null); });
+    return () => { valeu = false; };
+  }, [f.cliente]);
 
   async function salvar() {
     if (salvando || !f.titulo.trim() || !f.dia) return;
@@ -185,7 +212,10 @@ export function Agenda() {
       horaFim: f.diaInteiro ? null : (f.horaFim || null),
       diaInteiro: f.diaInteiro,
       clienteId: f.cliente || null,
-      responsavelId: f.responsavel || null,
+      pessoasIds: f.pessoas,
+      // Sem cliente escolhido nao ha a quem convidar, e deixar marcado
+      // escondido faria o convite sair no dia em que ela escolhesse um.
+      convidarCliente: f.convidarCliente && !!f.cliente,
       local: f.local.trim() || null,
       observacao: f.observacao.trim() || null,
     };
@@ -351,18 +381,88 @@ export function Agenda() {
                 ))}
               </Escolha>
             </Campo>
-            <Campo id="k-responsavel" rotulo="Quem vai">
-              <Escolha
-                id="k-responsavel"
-                value={f.responsavel}
-                onChange={(e) => setF({ ...f, responsavel: e.target.value })}
-              >
-                <option value="">ninguém marcado</option>
-                {equipe.map((x) => (
-                  <option key={x.userId} value={x.userId}>{x.nome}</option>
-                ))}
-              </Escolha>
-            </Campo>
+            {/* QUEM VAI, em caixas de marcar.
+                
+                Era um seletor de uma pessoa só. A dona: "às vezes na captação
+                vai eu e a Raquel, vai eu e outra pessoa".
+
+                Caixas, e não `<select multiple>`: no telefone o seletor de
+                vários exige segurar e arrastar, e quase ninguém descobre que
+                dá para marcar o segundo. Mesma decisão do "quem cuida" do
+                contrato e do quadro de tarefas. */}
+            <fieldset className="sm:col-span-2">
+              <legend className="rotulo-forte">Quem vai</legend>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {equipe.length === 0 && (
+                  <span className="legenda">ninguém na equipe para marcar.</span>
+                )}
+                {equipe.map((x) => {
+                  const marcado = f.pessoas.includes(x.userId);
+                  return (
+                    <button
+                      key={x.userId}
+                      type="button"
+                      aria-pressed={marcado}
+                      onClick={() =>
+                        setF({
+                          ...f,
+                          pessoas: marcado
+                            ? f.pessoas.filter((p) => p !== x.userId)
+                            : [...f.pessoas, x.userId],
+                        })}
+                      className={
+                        'rotulo-forte min-h-9 rounded-full border px-3 text-[11.5px] ' +
+                        'transition-colors duration-150 ' +
+                        (marcado
+                          ? 'border-pink bg-[linear-gradient(180deg,var(--pink-topo),'
+                            + 'var(--pink-base))] text-sobre-pink'
+                          : 'border-linha bg-superficie-2 text-tinta-2 hover:bg-superficie-3')
+                      }
+                    >
+                      {x.nome}
+                    </button>
+                  );
+                })}
+              </div>
+              {f.pessoas.length > 1 && (
+                <p className="legenda mt-2">
+                  quem você marcar, menos você, recebe um convite por e-mail para
+                  pôr na agenda.
+                </p>
+              )}
+            </fieldset>
+
+            {/* CONVIDAR O CLIENTE.
+                
+                Marcado por compromisso, e não sempre: a agenda também guarda
+                reunião INTERNA sobre um cliente, e convidar o cliente para a
+                conversa sobre ele não tem desfazer. Por isso a tela escreve
+                PARA QUEM vai antes de ela salvar. */}
+            {f.cliente && (
+              <div className="sm:col-span-2">
+                <label className="flex items-start gap-2.5">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 size-4 shrink-0 accent-[var(--pink-base)]"
+                    checked={f.convidarCliente}
+                    disabled={!contatoCliente}
+                    onChange={(e) => setF({ ...f, convidarCliente: e.target.checked })}
+                  />
+                  <span className="text-[13px]">
+                    Convidar o cliente por e-mail
+                    {contatoCliente ? (
+                      <span className="legenda block">
+                        vai para {contatoCliente.nome} · {contatoCliente.email}
+                      </span>
+                    ) : (
+                      <span className="legenda block">
+                        este cliente não tem contato com e-mail cadastrado.
+                      </span>
+                    )}
+                  </span>
+                </label>
+              </div>
+            )}
             <Campo id="k-local" rotulo="Onde">
               <Entrada
                 id="k-local"

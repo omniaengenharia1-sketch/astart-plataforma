@@ -51,7 +51,8 @@ import type {
   FinanceiroDoCliente, Funil,
   GaleriaNaLista, ItemDoGrid, ItemGaleria, ItemNaFila, MesDeConteudo, NpsDoCliente,
   PainelCliente, PainelEquipe, PainelFinanceiro, PapelEquipe, PecaNaFila, PedidoDeConvite, Perfil,
-  AgendaGoogle, CategoriaFinanceira, CompromissoNaFicha, CompromissoNovo, LancamentoNovo,
+  AgendaGoogle, CategoriaFinanceira, CompromissoNaFicha, CompromissoNovo, ContatoDeAgenda,
+  LancamentoNovo,
   RodadaDeCobranca,
   QuadroDeTarefas, RelatorioDeCampanha, ResumoDaRemocao, ResumoNps, SaudeDoToken, ServicoEscolhido, ServicoNoProjeto, Sessao,
   TarefaNova, TipoPeca,
@@ -1743,7 +1744,12 @@ export async function criarCompromisso(c: CompromissoNovo): Promise<string> {
     p_termina_em: c.diaInteiro || !c.horaFim ? null : instante(c.dia, c.horaFim, FUSO_PADRAO),
     p_dia_inteiro: c.diaInteiro,
     p_cliente: c.clienteId,
-    p_responsavel: c.responsavelId,
+    // `p_responsavel` continua indo: a funcao do banco aceita os dois e usa a
+    // lista quando ela vem. Mandar so a lista quebraria qualquer chamada
+    // antiga que ainda estivesse no ar.
+    p_responsavel: c.pessoasIds[0] ?? null,
+    p_pessoas: c.pessoasIds,
+    p_convidar_cliente: c.convidarCliente,
     p_local: c.local,
     p_observacao: c.observacao,
     p_fuso: FUSO_PADRAO,
@@ -1767,7 +1773,7 @@ export async function editarCompromisso(
   const limpar: string[] = [];
   if (c.diaInteiro || !c.horaFim) limpar.push('fim');
   if (!c.clienteId) limpar.push('cliente');
-  if (!c.responsavelId) limpar.push('responsavel');
+  if (c.pessoasIds.length === 0) limpar.push('responsavel');
   if (!c.local) limpar.push('local');
   if (!c.observacao) limpar.push('observacao');
   const { error } = await sb.rpc('editar_compromisso', {
@@ -1777,12 +1783,36 @@ export async function editarCompromisso(
     p_termina_em: c.diaInteiro || !c.horaFim ? null : instante(c.dia, c.horaFim, fuso),
     p_dia_inteiro: c.diaInteiro,
     p_cliente: c.clienteId,
-    p_responsavel: c.responsavelId,
+    p_responsavel: c.pessoasIds[0] ?? null,
+    p_pessoas: c.pessoasIds,
+    p_convidar_cliente: c.convidarCliente,
     p_local: c.local,
     p_observacao: c.observacao,
     p_limpar: limpar,
   });
   if (error) throw new FalhaDados(error.message);
+}
+
+/**
+ * Quem recebe o convite pelo lado do cliente (0091).
+ *
+ * A tela pergunta ANTES de salvar, e escreve o nome na frente da pessoa:
+ * convidar o cliente e uma acao que sai da plataforma e chega na caixa de
+ * entrada de outra pessoa. Marcar sem saber para quem vai e o jeito de
+ * convidar o cliente errado.
+ */
+export async function contatoDeAgendaDoCliente(
+  clienteId: string,
+): Promise<ContatoDeAgenda | null> {
+  if (!sb) {
+    const { contatoDeAgendaExemplo } = await import('./mock');
+    return contatoDeAgendaExemplo(clienteId);
+  }
+  const { data, error } = await sb.rpc('contato_de_agenda_do_cliente', {
+    p_cliente: clienteId,
+  });
+  if (error) throw new FalhaDados(error.message);
+  return (data as ContatoDeAgenda | null) ?? null;
 }
 
 export async function apagarCompromisso(id: string): Promise<void> {

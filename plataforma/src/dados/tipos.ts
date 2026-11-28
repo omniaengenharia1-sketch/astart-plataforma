@@ -902,7 +902,12 @@ export interface CompromissoNaFicha {
   diaInteiro: boolean;
   fuso: string;
   clienteId: string | null;
+  /** A primeira de `pessoasIds`. Mantido para o que ainda lê o campo antigo. */
   responsavelId: string | null;
+  /** Quem vai — lista desde a 0091: "às vezes na captação vai eu e a Raquel". */
+  pessoasIds: string[];
+  /** Se o contato principal do cliente recebe o convite por e-mail. */
+  convidarCliente: boolean;
   local: string | null;
   observacao: string | null;
   origem: string;
@@ -917,9 +922,18 @@ export interface CompromissoNovo {
   horaFim: string | null;
   diaInteiro: boolean;
   clienteId: string | null;
-  responsavelId: string | null;
+  /** Quem vai (0091). Lista: a captação costuma ter mais de uma pessoa. */
+  pessoasIds: string[];
+  /** Manda convite de calendário para o contato principal do cliente. */
+  convidarCliente: boolean;
   local: string | null;
   observacao: string | null;
+}
+
+/** O contato que recebe o convite, para a tela dizer antes de salvar (0091). */
+export interface ContatoDeAgenda {
+  nome: string;
+  email: string;
 }
 
 export interface ItemDoGrid {
