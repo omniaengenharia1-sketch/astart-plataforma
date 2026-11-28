@@ -106,7 +106,7 @@ jobs:
       - name: Conferir que toda funcao esta declarada
         working-directory: supabase/functions
         run: |
-          SEM_JWT="publicar-tick renovar-tokens avisar-tarefa agenda-google cobrar-tick asaas-webhook galeria aprovar convite-agenda"
+          SEM_JWT="publicar-tick renovar-tokens avisar-tarefa agenda-google cobrar-tick asaas-webhook galeria aprovar convite-agenda lead-google"
           COM_JWT="convidar conectar-conta"
           faltam=""
           for d in */; do
@@ -132,10 +132,13 @@ jobs:
       #   cobrar-tick          — idem
       #   asaas-webhook        — o header asaas-access-token, conferido no Vault
       #                          (quem chama e a Asaas, que nao tem conta aqui)
+      #   lead-google          — o campo google_key do CORPO, conferido no Vault
+      #                          (quem chama e o Google Ads, que nao tem conta
+      #                          aqui; a chave vem no corpo, nao em cabecalho)
       #   galeria e aprovar    — o token do link, conferido no banco
       - name: Publicar as que nao usam JWT
         run: |
-          for f in publicar-tick renovar-tokens avisar-tarefa agenda-google cobrar-tick asaas-webhook galeria aprovar convite-agenda; do
+          for f in publicar-tick renovar-tokens avisar-tarefa agenda-google cobrar-tick asaas-webhook galeria aprovar convite-agenda lead-google; do
             echo "::group::$f"
             supabase functions deploy "$f" --project-ref "$REF" --no-verify-jwt --yes
             echo "::endgroup::"

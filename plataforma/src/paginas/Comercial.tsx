@@ -5,12 +5,12 @@ import { Campo, Entrada, Escolha } from '../componentes/Campo';
 import { Carregando, Falhou, Vazio } from '../componentes/Estado';
 import {
   agendaComercial, apagarLead, converterLead, criarLead, editarLead,
-  funil as pedirFunil, listaClientes, moverLead, registrarInteracaoDoLead,
+  funil as pedirFunil, leadsRecebidos, listaClientes, moverLead, registrarInteracaoDoLead,
 } from '../dados/api';
 import { diaMes, haQuanto, plural, reais } from '../formato';
 import { ETAPAS_ABERTAS, ETAPA_LEAD } from '../rotulos';
 import type {
-  AgendaComercial, ClienteNaLista, EtapaLead, Funil, LeadNoFunil,
+  AgendaComercial, ClienteNaLista, EtapaLead, Funil, LeadNoFunil, LeadRecebido,
 } from '../dados/tipos';
 
 const DESTINOS: EtapaLead[] = [...ETAPAS_ABERTAS, 'fechado', 'perdido'];
@@ -438,6 +438,7 @@ export function Comercial() {
   const [novo, setNovo] = useState(false);
   const [form, setForm] = useState({ nome: '', empresa: '', whatsapp: '', origem: '' });
   const [salvando, setSalvando] = useState(false);
+  const [chegadas, setChegadas] = useState<LeadRecebido[]>([]);
 
   const carregar = useCallback(async () => {
     setErro(null);
@@ -448,6 +449,15 @@ export function Comercial() {
       setClientes(c);
     } catch (x) {
       setErro(x instanceof Error ? x.message : 'Não consegui abrir o comercial.');
+    }
+    // SEPARADO do Promise.all de propósito: o funil é a tela, e se a caixa de
+    // entrada dos anúncios falhar (ou esta instalação ainda não tiver a
+    // migration) o comercial continua abrindo. Bloco a mais não derruba a
+    // tela inteira.
+    try {
+      setChegadas(await leadsRecebidos());
+    } catch {
+      setChegadas([]);
     }
   }, []);
 
@@ -664,6 +674,61 @@ export function Comercial() {
             </section>
           ))}
         </div>
+      )}
+
+      {/* ---------------------------------------------------------------
+          CHEGOU DO ANUNCIO (0092)
+          ---------------------------------------------------------------
+          A dona: "ai chega um lead pra mim, dai ele vai direto pro sistema".
+          O lead ja cai no funil sozinho — este bloco nao e o funil, e a PROVA
+          DE VIDA do caminho.
+
+          Ele existe por uma pergunta que, sem ele, nao tem resposta: "o Google
+          esta mandando lead e nao aparece no funil, ou nao esta mandando?". Sem
+          esta lista a resposta seria "nao sei", e "nao sei" sobre lead e
+          dinheiro que some sem ninguem notar.
+
+          Fica escondido quando nunca chegou nada: bloco vazio na tela de todo
+          dia ensina a nao olhar para ele. */}
+      {chegadas.length > 0 && (
+        <section aria-label="Chegou do anúncio" className="mt-9">
+          <Fita>
+            chegou do anúncio
+            <span className="numeros ml-2 text-tinta-3">{chegadas.length}</span>
+          </Fita>
+          <ul className="mt-2 border-t border-linha-fraca">
+            {chegadas.map((c) => (
+              <li
+                key={c.id}
+                className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-linha-fraca py-2.5"
+              >
+                <span className="rotulo">{c.origem === 'google' ? 'Google' : 'Meta'}</span>
+                {c.erro ? (
+                  // O caso que justifica o bloco. Vermelho porque e trabalho:
+                  // chegou e nao virou cartao, e so alguem olhando resolve.
+                  <>
+                    <span className="rotulo-forte text-pink-texto">não entrou no funil</span>
+                    <span className="legenda flex-1 break-words">{c.erro}</span>
+                  </>
+                ) : c.teste ? (
+                  <span className="legenda flex-1">
+                    envio de teste do painel — de propósito não virou lead
+                  </span>
+                ) : (
+                  <>
+                    <span className="flex-1 font-bold">
+                      {c.leadNome ?? 'lead apagado do funil'}
+                    </span>
+                    {c.leadId === null && (
+                      <span className="legenda">o cartão foi apagado; o registro fica</span>
+                    )}
+                  </>
+                )}
+                <span className="legenda">{haQuanto(c.quando)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       {/* NOVO LEAD: so o nome e obrigatorio.

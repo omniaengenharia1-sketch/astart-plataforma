@@ -25,7 +25,7 @@ import {
   criarPublicacaoExemplo, atualizarPublicacaoExemplo, agendarPublicacaoExemplo, publicacaoExemplo,
   desativarClienteExemplo, enviosExemplo, revogarLinkAprovacaoExemplo,
   financeiroDoClienteExemplo, mudarPapelExemplo, reativarClienteExemplo, removerClienteExemplo,
-  agendaComercialExemplo, criarLeadExemplo, registrarInteracaoExemplo,
+  agendaComercialExemplo, criarLeadExemplo, leadsRecebidosExemplo, registrarInteracaoExemplo,
   filaPublicacaoExemplo, funilExemplo, galeriasExemplo, gridExemplo, moverLeadExemplo,
   apagarCompromissoExemplo, apagarLancamentoExemplo, cancelarLancamentoExemplo,
   categoriasFinanceirasExemplo, compromissoExemplo, criarCompromissoExemplo,
@@ -49,7 +49,7 @@ import type {
   Publicacao, PublicacaoNova,
   EnvioNaFicha, EquipeEConvites, EtapaLead, EventoNaAgenda, FichaCliente,
   FinanceiroDoCliente, Funil,
-  GaleriaNaLista, ItemDoGrid, ItemGaleria, ItemNaFila, MesDeConteudo, NpsDoCliente,
+  GaleriaNaLista, ItemDoGrid, ItemGaleria, ItemNaFila, LeadRecebido, MesDeConteudo, NpsDoCliente,
   PainelCliente, PainelEquipe, PainelFinanceiro, PapelEquipe, PecaNaFila, PedidoDeConvite, Perfil,
   AgendaGoogle, CategoriaFinanceira, CompromissoNaFicha, CompromissoNovo, ContatoDeAgenda,
   LancamentoNovo,
@@ -2419,4 +2419,25 @@ export async function registrarInteracaoDoLead(
     p_proximo_em: proximoEm ?? null,
   });
   if (error) throw new FalhaDados(error.message);
+}
+
+// ---------------------------------------------------------------------------
+// O lead que chega do anuncio (0092)
+//
+// A dona: "ai chega um lead pra mim, dai ele vai direto pro sistema, o sistema
+// registra esse lead". O lead cai no funil sozinho; esta lista e a prova de
+// vida do caminho — e a unica forma de distinguir "o Google nao esta mandando"
+// de "esta mandando e esta falhando aqui".
+// ---------------------------------------------------------------------------
+
+/** As ultimas chegadas de anuncio, com o erro quando houve. */
+export async function leadsRecebidos(limite = 20): Promise<LeadRecebido[]> {
+  if (!sb) return leadsRecebidosExemplo();
+  const { data, error } = await sb.rpc('leads_recebidos_recentes', { p_limite: limite });
+  if (error) {
+    throw new FalhaDados(`Não consegui ver o que chegou dos anúncios: ${error.message}`);
+  }
+  // Nulo aqui e "voce nao e da equipe", nao "nao chegou nada": a tela de quem
+  // nao pode ver simplesmente nao mostra o bloco.
+  return (data as LeadRecebido[] | null) ?? [];
 }

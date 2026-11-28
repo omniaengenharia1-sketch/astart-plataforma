@@ -16,7 +16,8 @@ import type {
   Album, AmbientesDoCliente, ConviteAberto, EntregavelNoProjeto, EquipeEConvites, EtapaLead,
   EventoNaAgenda, FichaCliente, FinanceiroDoCliente, FormatoContrato, Funil,
   GaleriaNaLista, ItemDoGrid, ItemGaleria,
-  EnvioNaFicha, ItemDoLote, ItemNaFila, LancamentoNaLista, LeadNoFunil, LinkDeAprovacao,
+  EnvioNaFicha, ItemDoLote, ItemNaFila, LancamentoNaLista, LeadNoFunil, LeadRecebido,
+  LinkDeAprovacao,
   LoteDoLink, MesDeConteudo, NpsDoCliente, PainelCliente,
   PainelEquipe, PainelFinanceiro, PecaNaFila, PecaNoMes, Perfil,
   DocumentoDoCliente, TipoDocumento,
@@ -3459,4 +3460,47 @@ export function agendaComercialExemplo(): AgendaComercial {
     semana: abertos.filter((l) => l.proximoEm && l.proximoEm > hoje && l.proximoEm <= seteDias),
     semFollowup: abertos.filter((l) => !l.proximoEm),
   };
+}
+
+/**
+ * A caixa de entrada dos leads de anúncio, no modo exemplo (0092).
+ *
+ * As três linhas são de propósito os três casos que a tela precisa saber
+ * desenhar, e que a dona vai ver na vida real: o lead que entrou, o envio de
+ * teste do painel do Google (que NÃO vira cartão), e o que chegou e falhou —
+ * este último é o único jeito de descobrir que o Google está mandando e o
+ * funil não está recebendo.
+ */
+export function leadsRecebidosExemplo(): LeadRecebido[] {
+  soComercial();
+  const atras = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+  return [
+    {
+      id: 'recebido-1',
+      origem: 'google',
+      teste: false,
+      quando: atras(40),
+      erro: null,
+      leadId: LEADS[0]?.id ?? null,
+      leadNome: LEADS[0]?.nome ?? null,
+    },
+    {
+      id: 'recebido-2',
+      origem: 'google',
+      teste: true,
+      quando: atras(180),
+      erro: null,
+      leadId: null,
+      leadNome: null,
+    },
+    {
+      id: 'recebido-3',
+      origem: 'google',
+      teste: false,
+      quando: atras(26 * 60),
+      erro: 'new row for relation "leads" violates check constraint',
+      leadId: null,
+      leadNome: null,
+    },
+  ];
 }

@@ -112,6 +112,75 @@ if (problemas.length) {
 }
 await p.screenshot({ path: `${SAIDA}/comercial-01-agenda.png`, fullPage: true });
 
+// --- 12: CHEGOU DO ANUNCIO (0092)
+//
+// A dona: "ai chega um lead pra mim, dai ele vai direto pro sistema". O lead do
+// formulario do Google cai no funil sozinho, e isso o teste de SQL cobra. O que
+// SO a tela pode cobrar e a prova de vida: se o Google esta mandando e o funil
+// nao esta recebendo, nada na tela diria, e lead perdido nao reclama.
+//
+// Os tres casos deste bloco sao os tres que ela vai encontrar na vida real, e o
+// terceiro e o unico que exige alguem olhando.
+{
+  const sec = p.locator('section[aria-label="Chegou do anúncio"]');
+  if (!(await sec.count())) {
+    problemas.push('nao ha bloco "chegou do anuncio" — nao da para saber se o Google esta mandando');
+  } else {
+    const texto = (await sec.innerText()).toLowerCase().replace(/\s+/g, ' ');
+
+    if (!texto.includes('google')) problemas.push('o bloco nao diz de qual anunciante veio');
+
+    // O envio de teste do painel: chegou, e de proposito NAO virou lead.
+    if (!texto.includes('envio de teste')) {
+      problemas.push('o envio de teste do painel do Google nao aparece na lista');
+    }
+
+    // O que chegou e virou cartao: a linha tem de dizer QUEM, e o nome tem de
+    // ser o de um lead que esta de verdade no funil. Procurar so por texto
+    // daria verde para qualquer palavra.
+    {
+      const linhas = await sec.locator('li').all();
+      let achou = false;
+      for (const li of linhas) {
+        const t = await li.innerText();
+        if (t.toLowerCase().includes('envio de teste')) continue;
+        if (t.toLowerCase().includes('não entrou no funil')) continue;
+        const nome = t.split('\n').map((x) => x.trim())
+          .find((x) => x && !/^google$/i.test(x) && !/^há |^agora/.test(x));
+        if (nome && await p.locator('li.bloco', { hasText: nome }).count()) achou = true;
+      }
+      if (!achou) {
+        problemas.push('nenhuma linha do bloco aponta para um lead que esta no funil');
+      }
+    }
+
+    // O CASO QUE JUSTIFICA O BLOCO: chegou e falhou. Sem esta linha, ela jura
+    // que o Google mandou, o funil nao tem o lead, e ninguem sabe qual dos dois
+    // esta errado.
+    if (!texto.includes('não entrou no funil')) {
+      problemas.push(
+        'o lead que chegou e FALHOU nao aparece como falha — e o unico jeito de '
+        + 'distinguir "o Google nao esta mandando" de "esta mandando e esta quebrando aqui"',
+      );
+    }
+    const falha = sec.locator('li', { hasText: 'não entrou no funil' }).first();
+    if (await falha.count()) {
+      const motivo = (await falha.innerText()).toLowerCase();
+      if (!motivo.includes('constraint') && !motivo.includes('violates')) {
+        problemas.push('a falha aparece sem o motivo — "deu erro" sozinho nao conserta nada');
+      }
+    }
+
+    // Trabalho vem antes de consulta, a mesma regra da agenda.
+    const caixa = await sec.boundingBox();
+    const fun = await p.locator('section[aria-label^="Funil:"]').first().boundingBox();
+    if (caixa && fun && caixa.y > fun.y) {
+      problemas.push('o que chegou do anuncio esta DEPOIS do funil');
+    }
+    await p.screenshot({ path: `${SAIDA}/comercial-05-chegou-do-anuncio.png`, fullPage: true });
+  }
+}
+
 // --- 3: cadastrar com so o nome
 await p.getByRole('button', { name: '+ Novo lead' }).click();
 await p.waitForTimeout(300);

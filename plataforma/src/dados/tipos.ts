@@ -1144,3 +1144,20 @@ export interface AgendaComercial {
   semana: LeadNoFunil[];
   semFollowup: LeadNoFunil[];
 }
+
+/**
+ * Uma linha da caixa de entrada dos leads de anúncio (0092).
+ *
+ * Existe para responder a pergunta que, sem ela, não tem resposta: "o Google
+ * está mandando lead e não aparece no funil, ou não está mandando?". `erro`
+ * preenchido é o primeiro caso, e é o que ninguém descobriria sozinho.
+ */
+export interface LeadRecebido {
+  id: string;
+  origem: 'google' | 'meta';
+  teste: boolean;
+  quando: string;
+  erro: string | null;
+  leadId: string | null;
+  leadNome: string | null;
+}
