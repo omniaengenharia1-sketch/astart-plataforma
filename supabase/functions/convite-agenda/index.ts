@@ -30,29 +30,13 @@
 
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2';
 
+import { type ConviteNaFila, montarIcs } from '../_shared/ics.ts';
+
 const LOTE = 25;
 const REMETENTE = Deno.env.get('AVISOS_REMETENTE')
   ?? 'Astart Studio <projetos@astartstudio.com.br>';
 /** O endereço que vai no ORGANIZER. Tem de ser um e-mail de verdade. */
 const ORGANIZADOR_EMAIL = (REMETENTE.match(/<([^>]+)>/)?.[1] ?? REMETENTE).trim();
-
-interface ConviteNaFila {
-  id: string;
-  compromisso: string;
-  acao: 'convite' | 'cancelamento';
-  sequencia: number;
-  titulo: string;
-  quando: string;
-  terminaEm: string | null;
-  diaInteiro: boolean;
-  fuso: string;
-  local: string | null;
-  observacao: string | null;
-  organizador: string | null;
-  email: string;
-  nome: string | null;
-  quem: 'equipe' | 'cliente';
-}
 
 function exigir(nome: string): string {
   const v = Deno.env.get(nome);
@@ -71,87 +55,6 @@ async function chaveDoResend(sb: SupabaseClient): Promise<string> {
     );
   }
   return chave;
-}
-
-/** `2026-11-28T15:00:00Z` -> `20261128T150000Z`, que é o formato do iCalendar. */
-function emUTC(iso: string): string {
-  return new Date(iso).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
-}
-
-/** Dia inteiro vai como DATE, sem hora, senão o calendário mostra 00:00. */
-function emData(iso: string, fuso: string): string {
-  const d = new Intl.DateTimeFormat('en-CA', {
-    timeZone: fuso, year: 'numeric', month: '2-digit', day: '2-digit',
-  }).format(new Date(iso));
-  return d.replace(/-/g, '');
-}
-
-/**
- * Texto de iCalendar escapa vírgula, ponto-e-vírgula e barra invertida, e
- * quebra de linha vira `\n` literal. Sem isso, um título com vírgula corta o
- * campo ao meio e o arquivo inteiro é recusado.
- */
-function escapar(t: string): string {
-  return t.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,')
-    .replace(/\r?\n/g, '\\n');
-}
-
-/** Linha de iCalendar não passa de 75 octetos; o resto continua com um espaço. */
-function dobrar(linha: string): string {
-  if (linha.length <= 73) return linha;
-  const partes: string[] = [linha.slice(0, 73)];
-  let resto = linha.slice(73);
-  while (resto.length > 72) {
-    partes.push(' ' + resto.slice(0, 72));
-    resto = resto.slice(72);
-  }
-  if (resto) partes.push(' ' + resto);
-  return partes.join('\r\n');
-}
-
-function montarIcs(c: ConviteNaFila): string {
-  const cancelando = c.acao === 'cancelamento';
-  const metodo = cancelando ? 'CANCEL' : 'REQUEST';
-
-  const inicio = c.diaInteiro
-    ? `DTSTART;VALUE=DATE:${emData(c.quando, c.fuso)}`
-    : `DTSTART:${emUTC(c.quando)}`;
-
-  // Sem fim marcado, uma hora. Evento sem duração aparece como um risco de
-  // um minuto na agenda e some no meio dos outros.
-  const fim = c.diaInteiro
-    ? `DTEND;VALUE=DATE:${emData(
-        new Date(new Date(c.quando).getTime() + 86400000).toISOString(), c.fuso)}`
-    : `DTEND:${emUTC(c.terminaEm
-        ?? new Date(new Date(c.quando).getTime() + 3600000).toISOString())}`;
-
-  const linhas = [
-    'BEGIN:VCALENDAR',
-    'VERSION:2.0',
-    'PRODID:-//Astart Studio//Plataforma//PT-BR',
-    'CALSCALE:GREGORIAN',
-    `METHOD:${metodo}`,
-    'BEGIN:VEVENT',
-    `UID:${c.compromisso}@astartstudio.com.br`,
-    `DTSTAMP:${emUTC(new Date().toISOString())}`,
-    `SEQUENCE:${c.sequencia}`,
-    inicio,
-    fim,
-    dobrar(`SUMMARY:${escapar(c.titulo)}`),
-    c.local ? dobrar(`LOCATION:${escapar(c.local)}`) : null,
-    c.observacao ? dobrar(`DESCRIPTION:${escapar(c.observacao)}`) : null,
-    dobrar(
-      `ORGANIZER;CN=${escapar(c.organizador ?? 'Astart Studio')}:mailto:${ORGANIZADOR_EMAIL}`),
-    dobrar(
-      `ATTENDEE;CN=${escapar(c.nome ?? c.email)};ROLE=REQ-PARTICIPANT;`
-      + `PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:${c.email}`),
-    `STATUS:${cancelando ? 'CANCELLED' : 'CONFIRMED'}`,
-    'END:VEVENT',
-    'END:VCALENDAR',
-  ].filter((x): x is string => x !== null);
-
-  // CRLF, não LF: o RFC pede, e alguns clientes recusam o arquivo sem isso.
-  return linhas.join('\r\n') + '\r\n';
 }
 
 function quando(c: ConviteNaFila): string {
@@ -254,7 +157,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   for (const c of fila) {
     try {
       const { assunto, texto, html } = montarEmail(c);
-      const ics = montarIcs(c);
+      const ics = montarIcs(c, ORGANIZADOR_EMAIL);
 
       const r = await fetch('https://api.resend.com/emails', {
         method: 'POST',
