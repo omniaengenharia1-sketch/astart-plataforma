@@ -58,8 +58,57 @@ function json(status: number, corpo: unknown): Response {
   });
 }
 
+/**
+ * Quem abriu este endereço no navegador merece uma frase, não um JSON.
+ *
+ * Ela colou a URL na barra do Safari do iPhone e recebeu `{"erro":"Use
+ * POST."}`. Está tecnicamente certo e é inútil: parece defeito, e não é — é a
+ * function recusando o único jeito que um navegador sabe pedir. O endereço não
+ * é uma página, é uma caixa de entrega.
+ *
+ * O status continua 405, porque para uma máquina a resposta não mudou. O que
+ * muda é que, para uma PESSOA, ele passa a explicar o que fazer em vez de
+ * mandar ela adivinhar.
+ */
+function paginaParaGente(): Response {
+  return new Response(
+    `<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Entrada de leads do Google Ads</title>
+<style>
+  :root { color-scheme: dark light }
+  body { margin:0; min-height:100vh; display:grid; place-items:center;
+         background:#0b0b0c; color:#f2f2f3; padding:24px;
+         font:16px/1.6 ui-sans-serif,system-ui,-apple-system,sans-serif }
+  main { max-width:30rem }
+  h1 { font-size:1.35rem; margin:0 0 .75rem }
+  p { margin:0 0 .9rem; color:#c9c9cc }
+  strong { color:#f2f2f3 }
+</style></head>
+<body><main>
+  <h1>Esta página não é para abrir.</h1>
+  <p>Este endereço é a <strong>caixa de entrada dos leads do Google Ads</strong>.
+     Ele não mostra nada no navegador, e isso é o esperado.</p>
+  <p>Cole este endereço no campo de <strong>webhook</strong> do formulário de
+     lead, dentro do painel do Google Ads. Os leads que chegarem por ele
+     aparecem em <strong>Comercial</strong>, no bloco “chegou do anúncio”.</p>
+</main></body></html>`,
+    {
+      status: 405,
+      headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
+    },
+  );
+}
+
 Deno.serve(async (req: Request): Promise<Response> => {
-  if (req.method !== 'POST') return json(405, { erro: 'Use POST.' });
+  if (req.method !== 'POST') {
+    // Navegador diz que aceita HTML; o Google e qualquer outro programa, não.
+    // Então a pessoa recebe a frase e a máquina continua recebendo o JSON.
+    return (req.headers.get('accept') ?? '').includes('text/html')
+      ? paginaParaGente()
+      : json(405, { erro: 'Use POST. Este endereço recebe o lead do formulário do Google Ads.' });
+  }
 
   const url = Deno.env.get('SUPABASE_URL');
   const servico = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
