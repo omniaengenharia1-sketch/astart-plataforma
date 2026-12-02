@@ -42,7 +42,7 @@ BASE="${BASE:-http://localhost:4178}"
 # no ar e o do disco e que o modo exemplo esta de fato em modo exemplo. Falhar
 # neles invalida todos os outros, e e melhor saber na primeira linha.
 ROTEIROS=(
-  barreira versao enderecos
+  barreira versao enderecos limite-video
   telas olhar tema link senha midia compositor projeto
   cadastro contrato cobranca lancamento arquivos
   calendario agenda google acessos galeria tarefas comercial

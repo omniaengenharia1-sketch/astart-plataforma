@@ -14,7 +14,7 @@
  */
 import { derivadasDe, ehVideo, paraJpegDaMeta } from './derivadas';
 import { FalhaDados } from './api';
-import { FORMATOS, recusaDoArquivo } from './formatos';
+import { emMB, FORMATOS, LIMITE_VIDEO_BYTES, recusaDoArquivo, recusaPorTamanho } from './formatos';
 import { anotarMidiaExemplo } from './mock';
 import { sb } from './supabase';
 import type { MidiaDaPeca, TipoPeca } from './tipos';
@@ -56,6 +56,12 @@ function subirExemplo(postId: string, tipo: TipoPeca, arquivo: File): void {
   // A mesma recusa que a `registrar_midia_post` daria, com a mesma frase.
   const recusa = recusaDoArquivo(tipo, arquivo.type);
   if (recusa) throw new FalhaDeMidia(recusa);
+
+  // O modo exemplo recusa pelo MESMO tamanho que a produção. Sem isto, o
+  // roteiro de navegador aprovaria o vídeo que a produção reprova — é a
+  // armadilha que o comentário do topo deste arquivo descreve.
+  const grande = recusaPorTamanho(arquivo.type, arquivo.size);
+  if (grande) throw new FalhaDeMidia(grande);
 
   lista.push({
     id: crypto.randomUUID(),
@@ -129,6 +135,13 @@ export async function subirMidiaDaPeca(
     : { arquivo: original, achatou: false, converteu: false };
 
   const arquivo = convertida.arquivo;
+
+  // ANTES DE QUALQUER SUBIDA, e antes do `if (!sb)`: é a única recusa que não
+  // custa a espera. O armazenamento só responde depois de receber o arquivo
+  // inteiro — num vídeo de 128 MB, minutos para ouvir "não".
+  const grandeDemais = recusaPorTamanho(arquivo.type, arquivo.size);
+  if (grandeDemais) throw new FalhaDeMidia(grandeDemais);
+
   const aviso = !convertida.converteu
     ? null
     : `${sigla(original.type)} convertido para JPG — a Meta publica imagem só em JPEG.` +
@@ -160,7 +173,26 @@ export async function subirMidiaDaPeca(
     contentType: mime,
     upsert: false,
   });
-  if (erroArquivo) throw new FalhaDeMidia(`${arquivo.name}: ${erroArquivo.message}`);
+  if (erroArquivo) {
+    // "The object exceeded the maximum allowed size" não diz o tamanho, nem o
+    // limite, nem onde se muda o limite. É o que ela leu como "o vídeo era
+    // muito grande" — e a conclusão natural, errada, foi que o vídeo estava
+    // fora do padrão do Instagram. Não estava: o teto é do nosso projeto.
+    //
+    // Se a frase chegou aqui, o arquivo passou pela checagem acima, ou seja
+    // cabe na Meta. Então o que falta é o teto do projeto, e a frase diz isso.
+    const tetoDoProjeto = /exceeded the maximum allowed size|entity ?too ?large|payload too large/i
+      .test(erroArquivo.message);
+    throw new FalhaDeMidia(
+      tetoDoProjeto
+        ? `Este arquivo tem ${emMB(arquivo.size)} e o armazenamento recusou por tamanho. `
+          + 'O limite não é da Meta (ela aceita até '
+          + `${emMB(LIMITE_VIDEO_BYTES)} em Reels) nem do Instagram: é um teto do nosso `
+          + 'projeto no Supabase, em Settings → Storage → “Upload file size limit”. '
+          + 'Avise que eu digo o número a pôr lá.'
+        : `${arquivo.name}: ${erroArquivo.message}`,
+    );
+  }
   aoProgredir(0.85);
 
   const { error: erroLinha } = await sb.rpc('registrar_midia_post', {

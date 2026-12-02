@@ -137,6 +137,45 @@ export function pede(r: Pick<RegraDeFormato, 'minimo' | 'maximo' | 'natureza'>):
   return `de ${r.minimo} a ${r.maximo} ${n.varios}`;
 }
 
+/**
+ * O TETO DE TAMANHO DO VÍDEO — 300 MB, que é o limite da Meta para Reels.
+ *
+ * Entrou depois de um Reels que não subiu. Ela tentou às 21:17 com 128 MB,
+ * esperou a barra inteira, levou "muito grande"; comprimiu para 60 MB, tentou
+ * de novo às 21:19, mesma coisa. Duas subidas longas para duas recusas, e a
+ * frase não dizia nem o tamanho do arquivo nem qual era o limite.
+ *
+ * O teto vem da documentação da Meta (IG User Media: Reels, 300 MB e 15 min),
+ * e não de um número escolhido por nós: é o maior arquivo que ADIANTA subir.
+ * Acima disso a Meta recusaria depois, na hora de publicar — e falhar na hora
+ * de publicar é muito pior do que falhar na hora de anexar.
+ *
+ * Esta checagem é do NAVEGADOR de propósito. É a única que pode recusar sem
+ * gastar a subida: o armazenamento só responde depois de receber o arquivo
+ * inteiro, e num vídeo de 128 MB isso é minutos de espera para um "não".
+ *
+ * Fora de `FORMATOS` de propósito: o `provar-canais.mjs` compara aquele bloco
+ * com o adaptador e com o banco, campo a campo, e tamanho em bytes não é uma
+ * regra de formato da Meta — é o que o nosso armazenamento carrega.
+ */
+export const LIMITE_VIDEO_BYTES = 300 * 1024 * 1024;
+
+/** "128,5 MB". Para a frase dizer o número que ela vê no Finder. */
+export function emMB(bytes: number): string {
+  return `${(bytes / 1024 / 1024).toFixed(1).replace('.', ',')} MB`;
+}
+
+/** Este arquivo é grande demais para adiantar subir? */
+export function recusaPorTamanho(mime: string, bytes: number): string | null {
+  if (!mime.startsWith('video/')) return null;
+  if (bytes <= LIMITE_VIDEO_BYTES) return null;
+  return (
+    `Este vídeo tem ${emMB(bytes)}, e o limite da Meta para Reels é `
+    + `${emMB(LIMITE_VIDEO_BYTES)}. Não adianta subir: ela recusaria na hora de `
+    + 'publicar. Exporte em 1080p — quase sempre resolve sem perder qualidade visível.'
+  );
+}
+
 /** Quantos arquivos cada tipo pede, em palavras. O banco cobra; a tela avisa. */
 export const PEDE: Record<TipoPeca, string> = {
   imagem: pede(FORMATOS.imagem),
