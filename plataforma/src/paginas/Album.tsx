@@ -636,33 +636,33 @@ export function Album({
   return (
     <div className="pb-20">
       {/* ---- A capa ------------------------------------------------------ */}
-      <header className="bg-[#111117] text-white">
+      <header className="relative isolate overflow-hidden bg-[#111117] text-white">
         {capaUrl ? (
-          <div className="relative isolate overflow-hidden bg-[#19191f]">
-            {/* A imagem de fundo preenche apenas as laterais. A foto de
-                primeiro plano cabe inteira: não corta retratos nem paisagens. */}
-            <div
-              aria-hidden
-              className="pointer-events-none absolute -inset-10 -z-10 scale-110 bg-cover bg-center opacity-40 blur-2xl"
-              style={{ backgroundImage: 'url(' + JSON.stringify(capaUrl) + ')' }}
-            />
+          <div className="relative bg-[#111117]">
+            {/* Preenche de ponta a ponta mantendo a proporção da foto.
+                A âncora ligeiramente abaixo do topo protege o rosto no
+                recorte horizontal, em vez de centralizar pelo tronco. */}
             <img
               src={capaUrl}
               alt=""
               aria-hidden
               data-album-capa
-              className="block h-[58svh] min-h-48 w-full object-contain sm:h-[65svh]"
+              className="block h-[clamp(16rem,55svh,28rem)] w-full object-cover object-[50%_4%] sm:h-[clamp(26rem,70svh,48rem)]"
             />
             <div
               aria-hidden
-              className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-black/70 to-transparent"
+              className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-[linear-gradient(to_bottom,rgb(0_0_0/0.58),transparent)]"
+            />
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-[72%] bg-[linear-gradient(to_bottom,transparent,rgb(17_17_23/0.52)_58%,#111117)]"
             />
           </div>
         ) : (
           <div className="aurora min-h-28 sm:min-h-32" aria-hidden />
         )}
 
-        <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4 px-5 py-5 sm:px-8 sm:py-6 lg:px-12">
+        <div className={`relative flex flex-wrap items-end justify-between gap-x-8 gap-y-4 px-5 py-5 sm:px-8 sm:py-6 lg:px-12 ${capaUrl ? 'sm:absolute sm:inset-x-0 sm:bottom-0 sm:pb-8' : ''}`}>
           <div className="min-w-0 flex-[1_1_18rem]">
             <div className="rotulo text-[rgb(255_255_255/0.8)]">
               {album.cliente}
@@ -695,7 +695,7 @@ export function Album({
 
       {/* Só ocupa espaço quando há um filtro ou instrução para a equipe. */}
       {(nFav > 0 || (equipe && !porToken)) && (
-        <div data-album-acoes className="sticky top-0 z-20 border-b border-linha-fraca bg-[rgb(var(--fundo-rgb,3_3_8)/0.72)] px-5 py-3 backdrop-blur-xl sm:px-8 lg:px-12">
+        <div data-album-acoes className={`sticky top-0 z-20 px-5 py-3 backdrop-blur-xl sm:px-8 lg:px-12 ${porToken ? 'bg-[#111117]/95' : 'border-b border-linha-fraca bg-[rgb(var(--fundo-rgb,3_3_8)/0.72)]'}`}>
           <div className="flex flex-wrap items-center gap-3">
             {nFav > 0 && (
               <Botao
