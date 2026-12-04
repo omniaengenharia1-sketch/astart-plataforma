@@ -391,6 +391,8 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
   }
 }
 await q.setViewportSize({ width: 1440, height: 1000 });
+// Remover favoritas pode rolar a página para a grade.
+await q.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
 
 // A CAPA COMECA NO TOPO DA PAGINA.
 //
