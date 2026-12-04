@@ -675,7 +675,10 @@ export interface Conector {
 
 export type TipoMidia = 'foto' | 'video';
 
+export interface SecaoGaleria { id: string; nome: string }
+
 export interface ItemGaleria {
+  secaoId?: string | null;
   id: string;
   tipo: TipoMidia;
   nome: string;
@@ -690,6 +693,7 @@ export interface ItemGaleria {
 
 /** O que a página do link sem conta recebe. */
 export interface Album {
+  secoes?: SecaoGaleria[];
   titulo: string;
   recado: string | null;
   cliente: string | null;

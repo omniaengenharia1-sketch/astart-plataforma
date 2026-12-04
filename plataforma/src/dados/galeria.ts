@@ -40,11 +40,8 @@ export async function subirItem(
   galeriaId: string,
   arquivo: File,
   aoProgredir: (fracao: number) => void,
-): Promise<void> {
-  if (!sb) {
-    await registrarItemExemplo(galeriaId, arquivo, aoProgredir);
-    return;
-  }
+): Promise<string> {
+  if (!sb) return registrarItemExemplo(galeriaId, arquivo, aoProgredir);
 
   const id = crypto.randomUUID();
   const tipo = ehVideo(arquivo) ? 'video' : 'foto';
@@ -80,7 +77,7 @@ export async function subirItem(
   }
   aoProgredir(0.92);
 
-  const { error: erroLinha } = await sb.rpc('registrar_item_galeria', {
+  const { data: itemId, error: erroLinha } = await sb.rpc('registrar_item_galeria', {
     p_galeria: galeriaId,
     p_nome: arquivo.name,
     p_tipo: tipo,
@@ -94,7 +91,9 @@ export async function subirItem(
     p_duracao: derivadas?.duracao ?? null,
   });
   if (erroLinha) throw new FalhaEnvio(`${arquivo.name}: ${erroLinha.message}`);
+  if (typeof itemId !== 'string') throw new FalhaEnvio('O arquivo subiu, mas não consegui confirmar o cadastro.');
   aoProgredir(1);
+  return itemId;
 }
 
 /** Estado inicial de um arquivo na fila de envio. */

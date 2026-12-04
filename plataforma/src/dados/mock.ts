@@ -1642,6 +1642,23 @@ export function removerItemGaleriaExemplo(itemId: string): {
   };
 }
 
+type SecaoExemplo = { id: string; nome: string };
+const SECOES_DA_GALERIA = new Map<string, SecaoExemplo[]>();
+export const secoesGaleriaExemplo = (g: string) => SECOES_DA_GALERIA.get(g) ?? [];
+export function criarSecaoGaleriaExemplo(g: string, nome: string): SecaoExemplo {
+  const lista = secoesGaleriaExemplo(g);
+  if (lista.some((s) => s.nome.toLowerCase() === nome.toLowerCase())) throw new Error('Já existe uma seção com esse nome.');
+  const secao = { id: crypto.randomUUID(), nome };
+  SECOES_DA_GALERIA.set(g, [...lista, secao]);
+  return secao;
+}
+export function moverParaSecaoExemplo(g: string, ids: string[], secaoId: string | null): void {
+  const album = GALERIAS.find((a) => a.id === g);
+  if (!album || (secaoId && !secoesGaleriaExemplo(g).some((s) => s.id === secaoId))) throw new Error('Seção não encontrada nesta galeria.');
+  const itens = album.itens.filter((i) => ids.includes(i.id));
+  if (itens.length !== ids.length) throw new Error('Algum arquivo não pertence a esta galeria.');
+  itens.forEach((i) => { i.secaoId = secaoId; });
+}
 export function albumExemplo(chave: string): Album {
   const g = GALERIAS.find((x) => x.id === chave || x.links.some((l) => l.id === chave))
     ?? GALERIAS[0]!;
@@ -1660,6 +1677,7 @@ export function albumExemplo(chave: string): Album {
     capa,
     capaItemId: capaId,
     favoritos: g.itens.filter((i) => FAVORITOS.has(i.id)).map((i) => i.id),
+    secoes: secoesGaleriaExemplo(g.id),
     itens: g.itens,
   };
 }
@@ -1710,7 +1728,7 @@ export async function registrarItemExemplo(
   galeriaId: string,
   arquivo: File,
   aoProgredir: (f: number) => void,
-): Promise<void> {
+): Promise<string> {
   const g = GALERIAS.find((x) => x.id === galeriaId);
   if (!g) throw new Error('Galeria não encontrada.');
   for (const passo of [0.15, 0.4, 0.7, 0.95]) {
@@ -1718,8 +1736,9 @@ export async function registrarItemExemplo(
     aoProgredir(passo);
   }
   const url = URL.createObjectURL(arquivo);
+  const itemId = crypto.randomUUID();
   g.itens.push({
-    id: `g-novo-${g.itens.length + 1}`,
+    id: itemId,
     tipo: arquivo.type.startsWith('video/') ? 'video' : 'foto',
     nome: arquivo.name,
     miniatura: url,
@@ -1731,6 +1750,7 @@ export async function registrarItemExemplo(
   });
   if (!g.capa) g.capa = url;
   aoProgredir(1);
+  return itemId;
 }
 
 // ---------------------------------------------------------------------------

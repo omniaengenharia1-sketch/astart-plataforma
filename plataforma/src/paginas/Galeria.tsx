@@ -9,11 +9,12 @@ import {
   galeriasDoCliente, itensDaGaleria, removerItemGaleria, revogarLinkGaleria,
 } from '../dados/api';
 import { naFila, subirItem } from '../dados/galeria';
+import { criarSecaoGaleria, listarSecoesGaleria, moverParaSecao } from '../dados/secoesGaleria';
 import { Album } from './Album';
 import { useSessao } from '../sessao';
 import { LARGURA, noTamanho } from '../dados/imagem';
 import { diaMes, haQuanto, plural } from '../formato';
-import type { EnvioEmCurso, GaleriaNaLista, ItemGaleria } from '../dados/tipos';
+import type { EnvioEmCurso, GaleriaNaLista, ItemGaleria, SecaoGaleria } from '../dados/tipos';
 
 const peso = (bytes: number): string => {
   if (bytes >= 1_000_000_000) return `${(bytes / 1_000_000_000).toFixed(1).replace('.', ',')} GB`;
@@ -124,6 +125,9 @@ function Cartao({
   aoEscolherCapa,
   aoTirar,
   tirando,
+  secoes,
+  selecionadas,
+  alternarSelecao,
 }: {
   g: GaleriaNaLista;
   aoAbrir: () => void;
@@ -134,6 +138,9 @@ function Cartao({
   aoEscolherCapa: (item: ItemGaleria) => void;
   aoTirar: (item: ItemGaleria) => void;
   tirando: boolean;
+  secoes: SecaoGaleria[];
+  selecionadas: Set<string>;
+  alternarSelecao: (id: string) => void;
 }) {
   /**
    * Qual foto está escolhida para sair.
@@ -248,6 +255,13 @@ function Cartao({
                       <span className="aurora grid size-full place-items-center px-1 text-center">
                         <span className="legenda truncate">{i.nome}</span>
                       </span>
+                    )}
+                    {equipe && secoes.length > 0 && (
+                      <label className="absolute bottom-7 left-1 flex min-h-7 cursor-pointer items-center gap-1 rounded bg-black/80 px-1.5 text-[10px] font-semibold text-white">
+                        <input type="checkbox" className="size-4 accent-pink" checked={selecionadas.has(i.id)}
+                          aria-label={`Selecionar ${i.nome} para organizar`} onChange={() => alternarSelecao(i.id)} />
+                        {secoes.find((s) => s.id === i.secaoId)?.nome ?? 'Sem seção'}
+                      </label>
                     )}
                     {i.tipo === 'video' && (
                       <span className="rotulo-forte absolute top-1 right-1 rounded-full bg-[rgb(3_3_8/0.6)] px-1.5 text-[9px] text-tinta">
@@ -398,6 +412,55 @@ export function Galeria({
   const [erro, setErro] = useState<string | null>(null);
   const [aberta, setAberta] = useState<string | null>(null);
   const [itens, setItens] = useState<ItemGaleria[] | null>(null);
+  const galeriaAberta = useRef<string | null>(null);
+  const [secoes, setSecoes] = useState<SecaoGaleria[] | null>(null);
+  const [nomeSecao, setNomeSecao] = useState('');
+  const [secaoEnvio, setSecaoEnvio] = useState('');
+  const [destino, setDestino] = useState('');
+  const [selecionadas, setSelecionadas] = useState<Set<string>>(new Set());
+  const [organizando, setOrganizando] = useState(false);
+
+  function alternarSelecao(id: string) {
+    setSelecionadas((antes) => {
+      const depois = new Set(antes);
+      if (depois.has(id)) depois.delete(id); else depois.add(id);
+      return depois;
+    });
+  }
+  async function adicionarSecao(galeriaId: string) {
+    if (organizando || !nomeSecao.trim()) return;
+    setOrganizando(true);
+    setRecado(null);
+    try {
+      const nova = await criarSecaoGaleria(galeriaId, nomeSecao);
+      if (galeriaAberta.current !== galeriaId) return;
+      setSecoes((lista) => [...(lista ?? []), nova]);
+      setSecaoEnvio(nova.id);
+      setNomeSecao('');
+      setRecado(`Seção “${nova.nome}” criada.`);
+    } catch (x) {
+      if (galeriaAberta.current === galeriaId) setRecado(x instanceof Error ? x.message : 'Não consegui criar a seção.');
+    } finally {
+      setOrganizando(false);
+    }
+  }
+  async function moverSelecao(galeriaId: string) {
+    if (organizando || !selecionadas.size) return;
+    setOrganizando(true);
+    setRecado(null);
+    try {
+      const ids = [...selecionadas];
+      await moverParaSecao(galeriaId, ids, destino || null);
+      if (galeriaAberta.current !== galeriaId) return;
+      setItens(await itensDaGaleria(galeriaId));
+      setSelecionadas(new Set());
+      setRecado(`${plural(ids.length, 'arquivo movido', 'arquivos movidos')}.`);
+    } catch (x) {
+      if (galeriaAberta.current === galeriaId) setRecado(x instanceof Error ? x.message : 'Não consegui mover os arquivos.');
+    } finally {
+      setOrganizando(false);
+    }
+  }
 
   const [novoTitulo, setNovoTitulo] = useState('');
   const [criando, setCriando] = useState(false);
@@ -542,14 +605,26 @@ export function Galeria({
       return;
     }
     if (aberta === id) {
+      galeriaAberta.current = null;
       setAberta(null);
       return;
     }
+    galeriaAberta.current = id;
     setAberta(id);
     setItens(null);
+    setSecoes(null);
+    setNomeSecao('');
+    setSecaoEnvio('');
+    setDestino('');
+    setSelecionadas(new Set());
+    setRecado(null);
     try {
-      setItens(await itensDaGaleria(id));
+      const [fotos, grupos] = await Promise.all([itensDaGaleria(id), listarSecoesGaleria(id)]);
+      if (galeriaAberta.current !== id) return;
+      setItens(fotos);
+      setSecoes(grupos);
     } catch (x) {
+      if (galeriaAberta.current !== id) return;
       setErro(x instanceof Error ? x.message : 'Não consegui abrir a galeria.');
       setItens([]);
     }
@@ -582,6 +657,8 @@ export function Galeria({
     const atualizar = (id: string, mudanca: Partial<EnvioEmCurso>) =>
       setFila((f) => f.map((x) => (x.id === id ? { ...x, ...mudanca } : x)));
 
+    const enviados: string[] = [];
+    const secaoEscolhida = secaoEnvio;
     let proximo = 0;
     const trabalhar = async () => {
       for (;;) {
@@ -590,7 +667,8 @@ export function Galeria({
         const linha = novos[meu];
         if (!arquivo || !linha) return;
         try {
-          await subirItem(galeriaId, arquivo, (f) => atualizar(linha.id, { progresso: f }));
+          const id = await subirItem(galeriaId, arquivo, (f) => atualizar(linha.id, { progresso: f }));
+          enviados.push(id);
           atualizar(linha.id, { pronto: true, progresso: 1 });
         } catch (x) {
           atualizar(linha.id, {
@@ -602,10 +680,28 @@ export function Galeria({
     };
 
     await Promise.all(Array.from({ length: AO_MESMO_TEMPO }, trabalhar));
+    let organizacaoIncompleta = false;
+    if (secaoEscolhida && enviados.length) {
+      try {
+        for (let i = 0; i < enviados.length; i += 1000) {
+          await moverParaSecao(galeriaId, enviados.slice(i, i + 1000), secaoEscolhida);
+        }
+      } catch {
+        organizacaoIncompleta = true;
+      }
+    }
     setSubindo(false);
-    setRecado(`${plural(arquivos.length, 'arquivo subiu', 'arquivos subiram')}.`);
+    const falharam = arquivos.length - enviados.length;
+    if (galeriaAberta.current === galeriaId) {
+      setRecado(`${plural(enviados.length, 'arquivo subiu', 'arquivos subiram')}.` +
+        (falharam ? ` ${plural(falharam, 'arquivo falhou', 'arquivos falharam')}.` : '') +
+        (organizacaoIncompleta ? ' Alguns arquivos ficaram sem seção. Você pode movê-los na grade, sem reenviar.' : ''));
+    }
     await carregar();
-    setItens(await itensDaGaleria(galeriaId));
+    if (galeriaAberta.current === galeriaId) {
+      const atualizados = await itensDaGaleria(galeriaId);
+      if (galeriaAberta.current === galeriaId) setItens(atualizados);
+    }
     // A fila some sozinha depois que o olho confirma que terminou.
     setTimeout(() => setFila([]), 4000);
   }
@@ -773,11 +869,54 @@ export function Galeria({
                 aoEscolherCapa={(i) => void escolherCapa(g.id, i)}
                 aoTirar={(i) => void tirarFoto(g.id, i)}
                 tirando={mexendo === g.id}
+                secoes={aberta === g.id ? (secoes ?? []) : []}
+                selecionadas={aberta === g.id ? selecionadas : new Set()}
+                alternarSelecao={alternarSelecao}
               />
 
               {equipe && aberta === g.id && (
                 <div className="bloco mt-3 p-4 sm:p-5">
+                  {secoes !== null && (
+                    <div className="mb-6 space-y-3">
+                      <Fita>Seções do álbum</Fita>
+                      <p className="legenda">Separe a entrega em partes, com um único link para o cliente.</p>
+                      <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); void adicionarSecao(g.id); }}>
+                        <label className="min-w-0 flex-1 basis-48">
+                          <span className="block text-sm">Nome da seção</span>
+                          <Entrada value={nomeSecao} maxLength={60} placeholder="Ex.: Decoração" onChange={(e) => setNomeSecao(e.target.value)} />
+                        </label>
+                        <Botao type="submit" tamanho="pequeno" disabled={organizando || !nomeSecao.trim()}>Criar seção</Botao>
+                      </form>
+                      {secoes.length > 0 && (
+                        <>
+                          <p className="legenda">{secoes.map((s) => s.nome).join(' · ')}</p>
+                          <div className="flex flex-wrap items-end gap-2">
+                            <label className="min-w-0 flex-1 basis-48">
+                              <span className="block text-sm">Mover seleção para</span>
+                              <select value={destino} onChange={(e) => setDestino(e.target.value)}
+                                className="w-full rounded border border-linha bg-superficie p-2 text-tinta">
+                                <option value="">Sem seção</option>
+                                {secoes.map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}
+                              </select>
+                            </label>
+                            <Botao tamanho="pequeno" disabled={organizando || selecionadas.size === 0}
+                              onClick={() => void moverSelecao(g.id)}>Mover {selecionadas.size ? selecionadas.size : ''} selecionadas</Botao>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  )}
                   <Fita>Subir arquivos</Fita>
+                  {!!secoes?.length && (
+                    <label className="mt-3 block max-w-sm">
+                      <span className="block text-sm">Enviar arquivos para</span>
+                      <select value={secaoEnvio} disabled={subindo} onChange={(e) => setSecaoEnvio(e.target.value)}
+                        className="w-full rounded border border-linha bg-superficie p-2 text-tinta">
+                        <option value="">Sem seção</option>
+                        {secoes.map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}
+                      </select>
+                    </label>
+                  )}
                   <input
                     ref={entrada}
                     type="file"
