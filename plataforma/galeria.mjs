@@ -357,6 +357,43 @@ if ((await q.locator('figure img').count()) < 6) problemas.push('o album nao car
 // abre numa parede branca, que foi a queixa que originou tudo isto.
 if ((await q.locator('header img').count()) < 1) problemas.push('o album abriu sem capa');
 
+// Capa real da entrega: a foto cabe inteira, e título/download não cobrem a
+// foto. Sem favoritos a barra extra não deve existir.
+const escolhidasNaAbertura = q.locator('figure button[aria-label^="Tirar"]');
+for (let faltam = await escolhidasNaAbertura.count(); faltam > 0; faltam--) {
+  await escolhidasNaAbertura.first().click();
+}
+for (const [width, height] of [[1440, 900], [390, 844]]) {
+  await q.setViewportSize({ width, height });
+  const capa = q.locator('main header img[data-album-capa]');
+  if (!(await capa.count())) {
+    problemas.push(`${width}px: nenhuma imagem de capa dedicada`);
+    continue;
+  }
+  await capa.evaluate((img) => img.decode());
+  const foto = await capa.evaluate((img) => ({
+    carregou: img.naturalWidth > 0 && img.naturalHeight > 0,
+    fit: getComputedStyle(img).objectFit,
+    fim: img.getBoundingClientRect().bottom,
+  }));
+  const titulo = await q.locator('main h1').evaluate((el) => el.getBoundingClientRect().top);
+  const baixar = q.getByRole('button', { name: /baixar tudo em alta/i });
+  const fimCapa = await q.locator('main header').evaluate((el) => el.getBoundingClientRect().bottom);
+  const baixarBox = await baixar.boundingBox();
+  if (!foto.carregou || foto.fit !== 'contain' || titulo < foto.fim) {
+    problemas.push(`${width}px: foto da capa cortada ou texto sobre a imagem`);
+  }
+  if (!baixarBox || baixarBox.y < foto.fim || baixarBox.y + baixarBox.height > fimCapa + 1) {
+    problemas.push(`${width}px: botão de baixar não está no cabeçalho abaixo da foto`);
+  }
+  if (await q.locator('[data-album-acoes]').count()) {
+    problemas.push(`${width}px: barra de ações apareceu sem favoritos`);
+  }
+}
+await q.setViewportSize({ width: 1440, height: 1000 });
+// Remover favoritas pode rolar a página para a grade.
+await q.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+
 // A CAPA COMECA NO TOPO DA PAGINA.
 //
 // A dona, olhando a entrega da Dona Zilda: "a capa como ta com esse espaco em
