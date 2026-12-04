@@ -631,78 +631,59 @@ export function Album({
   // A capa escolhida, ou a primeira foto. Nunca nada: uma entrega que abre
   // numa parede branca não parece entrega.
   const capa = album.capa ?? album.itens.find((i) => i.tipo === 'foto')?.miniatura ?? null;
+  const capaUrl = capa ? noTamanho(capa, LARGURA.capa, 82) : null;
 
   return (
     <div className="pb-20">
       {/* ---- A capa ------------------------------------------------------ */}
-      <header className="relative isolate flex min-h-[58vh] items-end overflow-hidden sm:min-h-[72vh]">
-        {capa ? (
-          <img
-            // Qualidade 82, acima dos 72 do resto. A capa é a primeira coisa
-            // que a cliente vê, ocupa a tela inteira e é UMA imagem — o lugar
-            // onde vale pagar alguns KB a mais. Na grade, com 185 fotos, o
-            // mesmo gesto custaria dezenas de MB.
-            src={noTamanho(capa, LARGURA.capa, 82) ?? ''}
-            alt=""
-            aria-hidden
-            className="absolute inset-0 -z-10 size-full object-cover"
-          />
-        ) : (
-          <div className="aurora absolute inset-0 -z-10" />
-        )}
-        {/* O véu existe para o nome ser legível sobre qualquer foto — clara,
-            escura, com céu branco atrás. Sem ele, metade das capas some.
-
-            O pedaço do TOPO entrou junto com a logo que passou a flutuar
-            sobre a capa (a barra branca que empurrava a capa para baixo
-            saiu). Sem ele, a logo clara desaparece numa foto de fundo claro —
-            e some justamente nas fotos de estúdio, que são a maioria. */}
-        <div
-          aria-hidden
-          className="absolute inset-0 -z-10 bg-[linear-gradient(0deg,rgb(3_3_8/0.82)_0%,rgb(3_3_8/0.45)_38%,rgb(3_3_8/0.12)_72%),linear-gradient(180deg,rgb(3_3_8/0.5)_0%,rgb(3_3_8/0.18)_12%,transparent_26%)]"
-        />
-
-        <div className="w-full px-5 pb-10 sm:px-8 sm:pb-14 lg:px-12">
-          <div className="rotulo text-[rgb(255_255_255/0.78)]">
-            {album.cliente}
-            {album.quando ? ` · ${diaMes(album.quando)}` : ''}
+      <header className="bg-[#111117] text-white">
+        {capaUrl ? (
+          <div className="relative isolate overflow-hidden bg-[#19191f]">
+            {/* A imagem de fundo preenche apenas as laterais. A foto de
+                primeiro plano cabe inteira: não corta retratos nem paisagens. */}
+            <div
+              aria-hidden
+              className="pointer-events-none absolute -inset-10 -z-10 scale-110 bg-cover bg-center opacity-40 blur-2xl"
+              style={{ backgroundImage: 'url(' + JSON.stringify(capaUrl) + ')' }}
+            />
+            <img
+              src={capaUrl}
+              alt=""
+              aria-hidden
+              data-album-capa
+              className="block h-[58svh] min-h-48 w-full object-contain sm:h-[65svh]"
+            />
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-black/70 to-transparent"
+            />
           </div>
-          <h1 className="titulao mt-3 max-w-4xl text-[clamp(2.1rem,7vw,4.4rem)] text-white">
-            {album.titulo}
-          </h1>
-          <p className="rotulo mt-3 text-[rgb(255_255_255/0.72)]">
-            {plural(nFotos, 'foto', 'fotos')}
-            {nVideos > 0 ? ` · ${plural(nVideos, 'vídeo', 'vídeos')}` : ''}
-            {total > 0 ? ` · ${peso(total)}` : ''}
-          </p>
-          {album.recado && (
-            <p className="mt-4 max-w-xl text-[15px] text-[rgb(255_255_255/0.88)]">{album.recado}</p>
-          )}
-        </div>
-      </header>
+        ) : (
+          <div className="aurora min-h-28 sm:min-h-32" aria-hidden />
+        )}
 
-      {/* ---- A barra de ações -------------------------------------------- */}
-      <div className="sticky top-0 z-20 border-b border-linha-fraca bg-[rgb(var(--fundo-rgb,3_3_8)/0.72)] px-5 py-3 backdrop-blur-xl sm:px-8 lg:px-12">
-        <div className="flex flex-wrap items-center gap-3">
-          {nFav > 0 && (
-            <Botao
-              tamanho="pequeno"
-              aria-pressed={soFavoritas}
-              onClick={() => setSoFavoritas((v) => !v)}
-            >
-              <Coracao cheio />
-              {soFavoritas ? `Vendo as ${nFav} escolhidas` : `Ver só as ${nFav} escolhidas`}
-            </Botao>
-          )}
-          {!porToken && (
-            <span className="legenda">
-              abra uma foto para escolher a capa
-            </span>
-          )}
+        <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4 px-5 py-5 sm:px-8 sm:py-6 lg:px-12">
+          <div className="min-w-0 flex-[1_1_18rem]">
+            <div className="rotulo text-[rgb(255_255_255/0.8)]">
+              {album.cliente}
+              {album.quando ? ` · ${diaMes(album.quando)}` : ''}
+            </div>
+            <h1 className="titulao mt-2 max-w-4xl break-words text-[clamp(1.75rem,5vw,3.5rem)] text-white">
+              {album.titulo}
+            </h1>
+            <p className="rotulo mt-2 text-[rgb(255_255_255/0.78)]">
+              {plural(nFotos, 'foto', 'fotos')}
+              {nVideos > 0 ? ` · ${plural(nVideos, 'vídeo', 'vídeos')}` : ''}
+              {total > 0 ? ` · ${peso(total)}` : ''}
+            </p>
+            {album.recado && (
+              <p className="mt-3 max-w-xl text-[15px] text-[rgb(255_255_255/0.88)]">{album.recado}</p>
+            )}
+          </div>
           {album.permiteDownload && (
             <Botao
               variante="primario"
-              className="ml-auto"
+              className="shrink-0"
               disabled={emLote}
               onClick={() => void baixarTudoAgora()}
             >
@@ -710,7 +691,26 @@ export function Album({
             </Botao>
           )}
         </div>
-      </div>
+      </header>
+
+      {/* Só ocupa espaço quando há um filtro ou instrução para a equipe. */}
+      {(nFav > 0 || (equipe && !porToken)) && (
+        <div data-album-acoes className="sticky top-0 z-20 border-b border-linha-fraca bg-[rgb(var(--fundo-rgb,3_3_8)/0.72)] px-5 py-3 backdrop-blur-xl sm:px-8 lg:px-12">
+          <div className="flex flex-wrap items-center gap-3">
+            {nFav > 0 && (
+              <Botao
+                tamanho="pequeno"
+                aria-pressed={soFavoritas}
+                onClick={() => setSoFavoritas((v) => !v)}
+              >
+                <Coracao cheio />
+                {soFavoritas ? `Vendo as ${nFav} escolhidas` : `Ver só as ${nFav} escolhidas`}
+              </Botao>
+            )}
+            {equipe && !porToken && <span className="legenda">abra uma foto para escolher a capa</span>}
+          </div>
+        </div>
+      )}
 
       <div className="px-5 sm:px-8 lg:px-12">
         {(erroBaixa || recado) && (
