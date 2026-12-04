@@ -1,19 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Bloco, Fita, Marca } from '../componentes/Bloco';
 import { Botao } from '../componentes/Botao';
-import { Campo, Entrada } from '../componentes/Campo';
+import { Campo, Entrada, Escolha } from '../componentes/Campo';
 import { Carregando, Falhou, Vazio } from '../componentes/Estado';
 import { Confirmar } from '../componentes/Confirmar';
 import {
-  arquivarGaleria, criarGaleria, criarLinkGaleria, definirCapaGaleria, excluirGaleria,
-  galeriasDoCliente, itensDaGaleria, removerItemGaleria, revogarLinkGaleria,
+  arquivarGaleria, criarGaleria, criarLinkGaleria, criarSecaoGaleria, definirCapaGaleria,
+  excluirGaleria, galeriasDoCliente, itensDaGaleria, moverItensParaSecao, removerItemGaleria,
+  removerSecaoGaleria, revogarLinkGaleria, secoesDaGaleria,
 } from '../dados/api';
-import { naFila, subirItem } from '../dados/galeria';
+import { agruparPorSecao, naFila, subirItem } from '../dados/galeria';
 import { Album } from './Album';
 import { useSessao } from '../sessao';
 import { LARGURA, noTamanho } from '../dados/imagem';
 import { diaMes, haQuanto, plural } from '../formato';
-import type { EnvioEmCurso, GaleriaNaLista, ItemGaleria } from '../dados/tipos';
+import type { EnvioEmCurso, GaleriaNaLista, ItemGaleria, SecaoGaleria } from '../dados/tipos';
 
 const peso = (bytes: number): string => {
   if (bytes >= 1_000_000_000) return `${(bytes / 1_000_000_000).toFixed(1).replace('.', ',')} GB`;
@@ -124,6 +125,10 @@ function Cartao({
   aoEscolherCapa,
   aoTirar,
   tirando,
+  secoes,
+  selecionando,
+  selecionados,
+  aoAlternar,
 }: {
   g: GaleriaNaLista;
   aoAbrir: () => void;
@@ -134,6 +139,12 @@ function Cartao({
   aoEscolherCapa: (item: ItemGaleria) => void;
   aoTirar: (item: ItemGaleria) => void;
   tirando: boolean;
+  /** As seções da galeria (0094). A grade se divide por elas. */
+  secoes: SecaoGaleria[];
+  /** Modo de seleção: tocar numa foto marca para mover, em vez de tirar ou pôr de capa. */
+  selecionando: boolean;
+  selecionados: Set<string>;
+  aoAlternar: (item: ItemGaleria) => void;
 }) {
   /**
    * Qual foto está escolhida para sair.
@@ -153,6 +164,9 @@ function Cartao({
    */
   const [aTirar, setATirar] = useState<string | null>(null);
   const escolhida = itens?.find((i) => i.id === aTirar) ?? null;
+  // A grade por seção. Seção vazia APARECE para a equipe: ela acabou de criar
+  // "Decoração" e precisa ver que existe, mesmo antes de subir a primeira foto.
+  const grupos = agruparPorSecao(itens ?? [], secoes, 'Sem seção', true);
 
   return (
     <article className={'group bloco overflow-hidden' + (g.arquivadaEm ? ' opacity-70' : '')}>
@@ -214,6 +228,22 @@ function Cartao({
           ) : itens.length === 0 ? (
             <p className="text-tinta-3">Nada subiu ainda.</p>
           ) : (
+            <div className="flex flex-col gap-5">
+            {grupos.map((grupo) => (
+            <section key={grupo.id ?? 'sem-secao'} aria-label={grupo.nome ?? undefined}>
+            {/* O título da seção, como a cliente vai ver — e a conta, para a
+                dona saber de relance quantas já estão em cada uma. */}
+            {grupo.nome && (
+              <h4 className="rotulo-forte mb-2 flex items-baseline gap-2">
+                <span className="text-tinta">{grupo.nome}</span>
+                <span className="legenda normal-case tracking-normal">
+                  · {plural(grupo.itens.length, 'foto', 'fotos')}
+                </span>
+              </h4>
+            )}
+            {grupo.itens.length === 0 ? (
+              <p className="legenda">vazia — escolha esta seção em "subir para" e solte as fotos</p>
+            ) : (
             <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
               {/* MENOS COLUNAS, MINIATURA MAIOR.
 
@@ -227,8 +257,9 @@ function Cartao({
                   conferir o que subiu. Procurar a foto errada numa miniatura
                   do tamanho de uma unha é parte do motivo de a foto errada
                   escapar. */}
-              {itens.map((i) => {
+              {grupo.itens.map((i) => {
                 const ehCapa = i.id === g.capaItemId;
+                const marcada = selecionados.has(i.id);
                 return (
                   <li
                     key={i.id}
@@ -237,8 +268,10 @@ function Cartao({
                       'group/foto relative aspect-square overflow-hidden rounded-[12px] border ' +
                       // Marcada para sair: fica apagada e com anel branco, para
                       // a pergunta la embaixo ter um "qual" visivel aqui em cima.
+                      // Selecionada para mover: anel pink, a cor de interacao.
                       (aTirar === i.id
                         ? 'border-transparent opacity-45 ring-2 ring-tinta'
+                        : selecionando && marcada ? 'border-transparent ring-2 ring-pink'
                         : ehCapa ? 'border-pink' : 'border-linha-fraca')
                     }
                   >
@@ -272,7 +305,35 @@ function Cartao({
                         cima, e a faixa de baixo — onde há largura de sobra —
                         para a capa. A faixa também é mais legível que o chip
                         de 9px que estava lá. */}
-                    {equipe && (
+                    {/* SELECIONAR PARA MOVER (0094).
+
+                        No modo de seleção a miniatura inteira vira um botão
+                        de marcar, e os dois controles de sempre (tirar e capa)
+                        SOMEM. Três alvos num quadrado de 70px é a mesma lição
+                        de antes, só que pior — e tocar em "tirar" querendo
+                        mover apagaria a foto. */}
+                    {equipe && selecionando && (
+                      <button
+                        type="button"
+                        onClick={() => aoAlternar(i)}
+                        aria-pressed={marcada}
+                        aria-label={`Selecionar ${i.nome}`}
+                        className="absolute inset-0 block size-full"
+                      >
+                        <span
+                          className={
+                            'rotulo-forte absolute inset-x-0 bottom-0 py-2 text-[9px] backdrop-blur-md ' +
+                            (marcada
+                              ? 'bg-[linear-gradient(180deg,var(--pink-topo),var(--pink-base))] text-sobre-pink'
+                              : 'bg-[rgb(3_3_8/0.6)] text-white')
+                          }
+                        >
+                          {marcada ? 'selecionada' : 'selecionar'}
+                        </span>
+                      </button>
+                    )}
+
+                    {equipe && !selecionando && (
                       <button
                         type="button"
                         onClick={() => setATirar(aTirar === i.id ? null : i.id)}
@@ -297,7 +358,7 @@ function Cartao({
                         aqui: numa miniatura ela vira "tirar mesmo?" quebrado
                         em duas linhas, sem sim nem não — foi o que a dona
                         viu. A pergunta está embaixo da grade. */}
-                    {equipe && i.tipo === 'foto' && (
+                    {equipe && !selecionando && i.tipo === 'foto' && (
                       /* ESCOLHER A CAPA.
                          Este botão só existia dentro da lupa, e a lupa só abre
                          no modo cliente — ou seja, a equipe não tinha tela
@@ -333,6 +394,10 @@ function Cartao({
                 );
               })}
             </ul>
+            )}
+            </section>
+            ))}
+            </div>
           )}
 
           {/* A PERGUNTA É UM POP-UP.
@@ -414,6 +479,16 @@ export function Galeria({
   const [digitado, setDigitado] = useState('');
   const [vendoLixeira, setVendoLixeira] = useState(false);
 
+  // Seções (0094): "festa, buffet, decoração". Da galeria aberta.
+  const [secoes, setSecoes] = useState<SecaoGaleria[]>([]);
+  const [novaSecao, setNovaSecao] = useState('');
+  // '' = sem seção. A foto sobe para a seção escolhida aqui.
+  const [secaoDoEnvio, setSecaoDoEnvio] = useState('');
+  const [selecionando, setSelecionando] = useState(false);
+  const [selecionados, setSelecionados] = useState<Set<string>>(new Set());
+  const [destino, setDestino] = useState('');
+  const [secaoATirar, setSecaoATirar] = useState<SecaoGaleria | null>(null);
+
   const { sessao } = useSessao();
   // Excluir e da direcao. O portao de verdade e o `usuario_admin()` da funcao
   // no banco — isto aqui so evita mostrar um botao que seria recusado.
@@ -466,6 +541,88 @@ export function Galeria({
       await carregar();
     } catch (x) {
       setErro(x instanceof Error ? x.message : 'Não consegui tirar esta foto.');
+    } finally {
+      setMexendo(null);
+    }
+  }
+
+  /**
+   * As seções (0094). A dona: "queria que eu pudesse separar: festa, buffet,
+   * decoração. No Pixieset dá."
+   *
+   * Criar já deixa a seção nova escolhida para o envio: quem cria "Buffet" vai
+   * subir as fotos do buffet em seguida, e pedir para escolher de novo seria
+   * um passo a mais no caminho mais comum.
+   */
+  async function criarSecao(galeriaId: string) {
+    const nome = novaSecao.trim();
+    if (!nome) return;
+    setErro(null);
+    setMexendo(galeriaId);
+    try {
+      const nova = await criarSecaoGaleria(galeriaId, nome);
+      setSecoes(await secoesDaGaleria(galeriaId));
+      setNovaSecao('');
+      setSecaoDoEnvio(nova.id);
+      setRecado(`Seção "${nova.nome}" criada. As próximas fotos que subirem vão para ela.`);
+    } catch (x) {
+      setErro(x instanceof Error ? x.message : 'Não consegui criar a seção.');
+    } finally {
+      setMexendo(null);
+    }
+  }
+
+  /** Tira a seção. As fotos FICAM — a função do banco garante, e a tela diz. */
+  async function tirarSecao(galeriaId: string, secao: SecaoGaleria) {
+    setErro(null);
+    setMexendo(galeriaId);
+    try {
+      const r = await removerSecaoGaleria(secao.id);
+      setRecado(
+        `A seção "${r.nome}" saiu.`
+        + (r.itensSoltos > 0
+            ? ` ${plural(r.itensSoltos, 'foto continua', 'fotos continuam')} na galeria, sem seção.`
+            : ''),
+      );
+      if (secaoDoEnvio === secao.id) setSecaoDoEnvio('');
+      const [novasSecoes, novosItens] = await Promise.all([
+        secoesDaGaleria(galeriaId), itensDaGaleria(galeriaId),
+      ]);
+      setSecoes(novasSecoes);
+      setItens(novosItens);
+    } catch (x) {
+      setErro(x instanceof Error ? x.message : 'Não consegui tirar a seção.');
+    } finally {
+      setMexendo(null);
+    }
+  }
+
+  function alternarSelecao(item: ItemGaleria) {
+    setSelecionados((s) => {
+      const n = new Set(s);
+      if (n.has(item.id)) n.delete(item.id);
+      else n.add(item.id);
+      return n;
+    });
+  }
+
+  async function moverSelecionados(galeriaId: string) {
+    if (selecionados.size === 0) return;
+    setErro(null);
+    setMexendo(galeriaId);
+    try {
+      const alvo = destino || null;
+      const n = await moverItensParaSecao([...selecionados], alvo);
+      const nomeDoAlvo = secoes.find((s) => s.id === alvo)?.nome;
+      setRecado(
+        `${plural(n, 'foto foi', 'fotos foram')} ` +
+        (nomeDoAlvo ? `para "${nomeDoAlvo}".` : 'para fora das seções.'),
+      );
+      setSelecionados(new Set());
+      setSelecionando(false);
+      setItens(await itensDaGaleria(galeriaId));
+    } catch (x) {
+      setErro(x instanceof Error ? x.message : 'Não consegui mover as fotos.');
     } finally {
       setMexendo(null);
     }
@@ -547,8 +704,14 @@ export function Galeria({
     }
     setAberta(id);
     setItens(null);
+    setSecoes([]);
+    setSecaoDoEnvio('');
+    setSelecionando(false);
+    setSelecionados(new Set());
     try {
-      setItens(await itensDaGaleria(id));
+      const [novosItens, novasSecoes] = await Promise.all([itensDaGaleria(id), secoesDaGaleria(id)]);
+      setItens(novosItens);
+      setSecoes(novasSecoes);
     } catch (x) {
       setErro(x instanceof Error ? x.message : 'Não consegui abrir a galeria.');
       setItens([]);
@@ -590,7 +753,7 @@ export function Galeria({
         const linha = novos[meu];
         if (!arquivo || !linha) return;
         try {
-          await subirItem(galeriaId, arquivo, (f) => atualizar(linha.id, { progresso: f }));
+          await subirItem(galeriaId, arquivo, (f) => atualizar(linha.id, { progresso: f }), secaoDoEnvio || null);
           atualizar(linha.id, { pronto: true, progresso: 1 });
         } catch (x) {
           atualizar(linha.id, {
@@ -773,11 +936,149 @@ export function Galeria({
                 aoEscolherCapa={(i) => void escolherCapa(g.id, i)}
                 aoTirar={(i) => void tirarFoto(g.id, i)}
                 tirando={mexendo === g.id}
+                secoes={aberta === g.id ? secoes : []}
+                selecionando={aberta === g.id && selecionando}
+                selecionados={selecionados}
+                aoAlternar={alternarSelecao}
               />
 
               {equipe && aberta === g.id && (
                 <div className="bloco mt-3 p-4 sm:p-5">
+                  {/* ---- seções (0094) ------------------------------------
+                      A dona: "separar em galerias: festa, buffet, decoração.
+                      No Pixieset dá." Aqui chama seção, e a entrega continua
+                      sendo uma, com um link. */}
+                  <Fita>Seções</Fita>
+                  <p className="legenda mt-1.5">
+                    divida a entrega como no Pixieset — Festa, Buffet, Decoração. a cliente navega por elas no link.
+                  </p>
+                  {secoes.length > 0 && (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {secoes.map((s) => (
+                        <span
+                          key={s.id}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-linha bg-superficie py-1 pr-1 pl-3 text-[12.5px]"
+                        >
+                          <span className="text-tinta">{s.nome}</span>
+                          <span className="legenda">
+                            · {(itens ?? []).filter((i) => i.secaoId === s.id).length}
+                          </span>
+                          <button
+                            type="button"
+                            aria-label={`Remover a seção ${s.nome}`}
+                            title="As fotos ficam na galeria, só saem da seção"
+                            disabled={mexendo === g.id}
+                            onClick={() => setSecaoATirar(s)}
+                            className="grid size-6 place-items-center rounded-full text-[13px] leading-none text-tinta-2 hover:bg-superficie-2 hover:text-tinta"
+                          >
+                            ×
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <Entrada
+                      aria-label="Nome da nova seção"
+                      placeholder="Ex.: Decoração"
+                      value={novaSecao}
+                      onChange={(e) => setNovaSecao(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          void criarSecao(g.id);
+                        }
+                      }}
+                      className="w-56"
+                    />
+                    <Botao
+                      tamanho="pequeno"
+                      disabled={!novaSecao.trim() || mexendo === g.id}
+                      onClick={() => void criarSecao(g.id)}
+                    >
+                      Criar seção
+                    </Botao>
+                    {secoes.length > 0 && (itens?.length ?? 0) > 0 && (
+                      <Botao
+                        tamanho="pequeno"
+                        variante="texto"
+                        aria-pressed={selecionando}
+                        onClick={() => {
+                          setSelecionando((v) => !v);
+                          setSelecionados(new Set());
+                        }}
+                      >
+                        {selecionando ? 'Parar de selecionar' : 'Mover fotos entre seções'}
+                      </Botao>
+                    )}
+                  </div>
+                  {selecionando && (
+                    <div className="mt-3 flex flex-wrap items-center gap-2 rounded-[var(--raio-p)] border border-linha bg-superficie px-3 py-2">
+                      <span className="text-[13px]">
+                        {selecionados.size === 0
+                          ? 'Toque nas fotos que quer mover.'
+                          : plural(selecionados.size, 'foto selecionada', 'fotos selecionadas')}
+                      </span>
+                      <Escolha
+                        aria-label="Mover para a seção"
+                        value={destino}
+                        onChange={(e) => setDestino(e.target.value)}
+                      >
+                        <option value="">Fora das seções</option>
+                        {secoes.map((s) => (
+                          <option key={s.id} value={s.id}>{s.nome}</option>
+                        ))}
+                      </Escolha>
+                      <Botao
+                        tamanho="pequeno"
+                        variante="primario"
+                        disabled={selecionados.size === 0 || mexendo === g.id}
+                        onClick={() => void moverSelecionados(g.id)}
+                      >
+                        Mover
+                      </Botao>
+                    </div>
+                  )}
+                  {secaoATirar && (
+                    <Confirmar
+                      titulo={`Remover a seção "${secaoATirar.nome}"?`}
+                      acao="Remover a seção"
+                      ocupado={mexendo === g.id}
+                      aoCancelar={() => setSecaoATirar(null)}
+                      aoConfirmar={() => {
+                        const s = secaoATirar;
+                        setSecaoATirar(null);
+                        void tirarSecao(g.id, s);
+                      }}
+                    >
+                      <p>
+                        {plural(
+                          (itens ?? []).filter((i) => i.secaoId === secaoATirar.id).length,
+                          'foto dela continua', 'fotos dela continuam',
+                        )}{' '}
+                        <strong className="text-tinta">na galeria</strong>, só deixam de ficar agrupadas.
+                        Nenhum arquivo é apagado.
+                      </p>
+                    </Confirmar>
+                  )}
+
+                  <div className="mt-6" />
                   <Fita>Subir arquivos</Fita>
+                  {secoes.length > 0 && (
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <label htmlFor="gal-secao-envio" className="rotulo">subir para</label>
+                      <Escolha
+                        id="gal-secao-envio"
+                        value={secaoDoEnvio}
+                        onChange={(e) => setSecaoDoEnvio(e.target.value)}
+                      >
+                        <option value="">Sem seção</option>
+                        {secoes.map((s) => (
+                          <option key={s.id} value={s.id}>{s.nome}</option>
+                        ))}
+                      </Escolha>
+                    </div>
+                  )}
                   <input
                     ref={entrada}
                     type="file"
@@ -798,7 +1099,14 @@ export function Galeria({
                     }}
                     className="mt-3 rounded-[var(--raio)] border border-dashed border-linha p-5 text-center"
                   >
-                    <p className="text-tinta-2">Arraste fotos e vídeos aqui</p>
+                    <p className="text-tinta-2">
+                      Arraste fotos e vídeos aqui
+                      {secaoDoEnvio && (
+                        <span className="legenda">
+                          {' '}· vão para "{secoes.find((s) => s.id === secaoDoEnvio)?.nome}"
+                        </span>
+                      )}
+                    </p>
                     <Botao
                       className="mt-3"
                       disabled={subindo}

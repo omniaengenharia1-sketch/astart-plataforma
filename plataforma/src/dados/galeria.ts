@@ -11,7 +11,7 @@ import { ligado, sb } from './supabase';
 import { derivadasDe, ehVideo } from './derivadas';
 import { paraBaixar } from './imagem';
 import { registrarItemExemplo } from './mock';
-import type { Album, EnvioEmCurso, ItemGaleria } from './tipos';
+import type { Album, EnvioEmCurso, ItemGaleria, SecaoGaleria } from './tipos';
 
 const BALDE = 'galerias';
 
@@ -40,9 +40,11 @@ export async function subirItem(
   galeriaId: string,
   arquivo: File,
   aoProgredir: (fracao: number) => void,
+  /** A seção em que a foto nasce (0094). Nula = fora de qualquer seção. */
+  secaoId: string | null = null,
 ): Promise<void> {
   if (!sb) {
-    await registrarItemExemplo(galeriaId, arquivo, aoProgredir);
+    await registrarItemExemplo(galeriaId, arquivo, aoProgredir, secaoId);
     return;
   }
 
@@ -92,6 +94,7 @@ export async function subirItem(
     p_largura: derivadas?.largura ?? null,
     p_altura: derivadas?.altura ?? null,
     p_duracao: derivadas?.duracao ?? null,
+    p_secao: secaoId,
   });
   if (erroLinha) throw new FalhaEnvio(`${arquivo.name}: ${erroLinha.message}`);
   aoProgredir(1);
@@ -335,3 +338,38 @@ export async function baixarTudo(
 
 export const temSupabase = ligado;
 export type { ItemGaleria };
+
+/** Um grupo da grade: uma seção com as fotos dela, ou as fotos sem seção. */
+export interface GrupoDaGaleria {
+  /** Nulo para as fotos fora de qualquer seção. */
+  id: string | null;
+  /** Nulo quando a galeria não tem seção nenhuma: a grade é uma só, sem título. */
+  nome: string | null;
+  itens: ItemGaleria[];
+}
+
+/**
+ * Agrupa os itens pelas seções (0094), na ordem das seções.
+ *
+ * Sem seção nenhuma, devolve um grupo só e sem nome — a grade de sempre. Com
+ * seções, cada uma vira um grupo, e o que não está em nenhuma vai para o fim
+ * com o nome que quem chamou escolheu ("Sem seção" para a equipe, "Outras
+ * fotos" para a cliente). Item cuja seção não existe mais conta como solto:
+ * a tela não pode perder foto por um id que ficou para trás.
+ */
+export function agruparPorSecao(
+  itens: ItemGaleria[],
+  secoes: SecaoGaleria[],
+  nomeDasSoltas: string,
+  incluirVazias = false,
+): GrupoDaGaleria[] {
+  if (secoes.length === 0) return [{ id: null, nome: null, itens }];
+  const ids = new Set(secoes.map((s) => s.id));
+  const grupos: GrupoDaGaleria[] = [...secoes]
+    .sort((a, b) => a.ordem - b.ordem)
+    .map((s) => ({ id: s.id, nome: s.nome, itens: itens.filter((i) => i.secaoId === s.id) }))
+    .filter((g) => incluirVazias || g.itens.length > 0);
+  const soltas = itens.filter((i) => !i.secaoId || !ids.has(i.secaoId));
+  if (soltas.length > 0) grupos.push({ id: null, nome: nomeDasSoltas, itens: soltas });
+  return grupos;
+}

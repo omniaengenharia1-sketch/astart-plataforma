@@ -94,6 +94,116 @@ if ((await p.locator('img[alt^="ASTART_padaria"]').count()) < 5) {
 }
 await p.screenshot({ path: `${SAIDA}/19-galeria-aberta.png`, fullPage: true });
 
+// SEÇÕES (0094)
+//
+// A dona: "queria que eu pudesse separar: festa, buffet, decoração. No
+// Pixieset dá." A galeria de exemplo vem com duas secoes e tres fotos soltas,
+// para a grade dividida ser o caso normal e nao o caso raro.
+//
+// Os titulos sao flex com dois <span>, e `innerText` separa item de flex com
+// quebra de linha — por isso as buscas aceitam qualquer espaco entre as
+// palavras, em vez de um espaco exato que passaria so por acidente.
+{
+  const tem = async (re) => re.test((await limpo()).replace(/\s+/g, ' '));
+  for (const [re, oque] of [
+    [/seções/, 'o titulo "Seções"'],
+    [/produção · 4 fotos/, 'a secao "Produção" com a conta de 4'],
+    [/making of · 1 foto/, 'a secao "Making of" com a conta de 1'],
+    [/sem seção · 3 fotos/, 'as 3 fotos soltas em "Sem seção"'],
+    [/subir para/, 'a escolha de para onde subir'],
+  ]) {
+    if (!(await tem(re))) problemas.push(`a galeria aberta nao mostra ${oque}`);
+  }
+
+  // CRIAR. E a nova ja fica escolhida como destino do envio: quem cria
+  // "Decoração" vai subir as fotos da decoracao em seguida.
+  await p.getByLabel('Nome da nova seção').fill('Decoração');
+  await p.getByRole('button', { name: 'Criar seção' }).click();
+  await p.waitForTimeout(400);
+  if (!(await tem(/decoração · 0 fotos/))) problemas.push('criar a secao nao fez ela aparecer na grade, vazia');
+  if (!(await tem(/seção "decoração" criada/))) problemas.push('criar a secao nao avisou na tela');
+  const destino = ((await p.locator('#gal-secao-envio option:checked').textContent()) ?? '').trim();
+  if (destino !== 'Decoração') {
+    problemas.push(`depois de criar, "subir para" devia estar em Decoração; esta em "${destino}"`);
+  }
+
+  // A FOTO NASCE NA SEÇÃO ESCOLHIDA. Sabotei a tela para subir sempre sem
+  // seção e o roteiro passou — porque ninguém subia nada. Agora sobe: um JPEG
+  // de 1x1 (o mesmo do roteiro do compositor), e a conta de "Decoração" tem de
+  // sair de 0 para 1.
+  const fotos = () => p.locator('li[class*="group/foto"]').count();
+  const antesDoEnvio = await fotos();
+  await p.locator('input[type=file]').first().setInputFiles({
+    name: 'decoracao_mesa.jpg',
+    mimeType: 'image/jpeg',
+    buffer: Buffer.from(
+      '/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwcJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPDs0NDP/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAX/xAAVEAEBAAAAAAAAAAAAAAAAAAAAAf/EABUBAQEAAAAAAAAAAAAAAAAAAAAB/8QAFREBAQAAAAAAAAAAAAAAAAAAAAH/2gAMAwEAAhEDEQA/AJQA/9k=',
+      'base64',
+    ),
+  });
+  await p.waitForTimeout(1500);
+  if ((await fotos()) !== antesDoEnvio + 1) {
+    problemas.push(`subir uma foto devia dar ${antesDoEnvio + 1} na grade, deu ${await fotos()}`);
+  }
+  if (!(await tem(/decoração · 1 foto/))) problemas.push('a foto subiu, mas nao nasceu em "Decoração" — a secao escolhida foi ignorada');
+
+  // NOME REPETIDO RECUSA, sem distinguir maiuscula — e com recado.
+  await p.getByLabel('Nome da nova seção').fill('decoração');
+  await p.getByRole('button', { name: 'Criar seção' }).click();
+  await p.waitForTimeout(400);
+  if (!(await tem(/já existe uma seção/))) problemas.push('"decoração" repetida entrou, ou entrou sem recado');
+
+  // MOVER. A verificacao e pela CONTA no titulo da secao e pela conta total
+  // de fotos: mover nao pode criar nem sumir com foto nenhuma.
+  const antes = await fotos();
+  await p.getByRole('button', { name: 'Mover fotos entre seções' }).click();
+  await p.waitForTimeout(200);
+  // Uma foto de "Sem seção", de proposito: e o caso real (a foto subiu solta e
+  // depois a dona a encaixa). E e o que deixa a conta la embaixo conferivel.
+  const selecionar = p.locator('section[aria-label="Sem seção"] li button[aria-label^="Selecionar "]');
+  if ((await selecionar.count()) === 0) {
+    problemas.push('no modo de selecao nenhuma foto virou selecionavel');
+  } else {
+    // Durante a selecao, "tirar" e "capa" SOMEM da miniatura: tocar para
+    // mover nao pode apagar uma foto por engano.
+    if ((await p.locator('li button[aria-label^="Tirar "]').count()) !== 0) {
+      problemas.push('o "tirar" continua na miniatura durante a selecao — tocar para mover pode apagar');
+    }
+    await selecionar.first().click();
+    await p.waitForTimeout(150);
+    if ((await p.locator('li button[aria-label^="Selecionar "][aria-pressed="true"]').count()) !== 1) {
+      problemas.push('tocar na foto no modo de selecao nao a marcou');
+    }
+    await p.getByLabel('Mover para a seção').selectOption({ label: 'Decoração' });
+    await p.getByRole('button', { name: 'Mover', exact: true }).click();
+    await p.waitForTimeout(500);
+    if (!(await tem(/decoração · 2 fotos/))) problemas.push('a foto movida nao apareceu em "Decoração"');
+    if (!(await tem(/1 foto foi para "decoração"/))) problemas.push('mover nao avisou na tela');
+    if (!(await tem(/sem seção · 2 fotos/))) problemas.push('a foto movida continua contada em "Sem seção"');
+    if ((await fotos()) !== antes) problemas.push(`mover mudou a quantidade de fotos: ${antes} -> ${await fotos()}`);
+  }
+
+  // REMOVER A SECAO: pop-up que diz que as fotos FICAM, e elas ficam mesmo.
+  await p.getByRole('button', { name: 'Remover a seção Decoração' }).click();
+  await p.waitForTimeout(250);
+  const dialogo = p.getByRole('dialog');
+  if ((await dialogo.count()) === 0) {
+    problemas.push('remover a secao nao abriu pop-up de confirmacao');
+  } else {
+    const txt = (await dialogo.innerText()).toLowerCase().replace(/\s+/g, ' ');
+    if (!/continua(m)? na galeria/.test(txt)) problemas.push('o pop-up nao diz que as fotos ficam na galeria');
+    await dialogo.getByRole('button', { name: 'Remover a seção' }).click();
+    await p.waitForTimeout(500);
+  }
+  if (await tem(/decoração · /)) problemas.push('a secao removida continua na grade');
+  if ((await fotos()) !== antes) {
+    problemas.push(`REMOVER A SECAO MUDOU A QUANTIDADE DE FOTOS: ${antes} -> ${await fotos()}`);
+  }
+  // 3 soltas de origem + 1 que subiu + 1 movida, todas soltas de novo.
+  if (!(await tem(/sem seção · 4 fotos/))) problemas.push('as fotos da secao removida nao voltaram para "Sem seção"');
+  await p.screenshot({ path: `${SAIDA}/19b-galeria-secoes.png`, fullPage: true });
+}
+
 // A EQUIPE CONSEGUE ESCOLHER A CAPA?
 //
 // A dona perguntou "como eu seleciono a foto de capa?" e a resposta era: nao
@@ -352,6 +462,46 @@ if (problemas.length) { console.log('PROBLEMAS:\n' + problemas.join('\n')); proc
 // velho quando quebrou — e um roteiro que aponta para marcacao que nao existe
 // mais nao testa nada.
 if ((await q.locator('figure img').count()) < 6) problemas.push('o album nao carregou as fotos');
+
+// AS SEÇÕES NO LINK (0094): e para isto que a dona pediu — a cliente abre o
+// aniversario e ve "Festa", "Buffet", "Decoração", cada uma com as suas
+// fotos, e um toque leva ate la. Aqui o exemplo e a padaria: "Produção",
+// "Making of" e as soltas em "Outras fotos".
+{
+  const nav = q.getByRole('navigation', { name: 'Seções da galeria' });
+  if ((await nav.count()) === 0) {
+    problemas.push('o album nao tem a navegacao por secoes');
+  } else {
+    for (const nome of ['Produção', 'Making of', 'Outras fotos']) {
+      if ((await nav.getByRole('button', { name: nome }).count()) === 0) {
+        problemas.push(`a navegacao por secoes nao tem "${nome}"`);
+      }
+    }
+  }
+  const titulos = (await q.locator('h2').allInnerTexts()).map((t) => t.toLowerCase().replace(/\s+/g, ' '));
+  if (!titulos.some((t) => /produção · 4 fotos/.test(t))) {
+    problemas.push(`o album nao tem o titulo "Produção · 4 fotos"; os h2 sao: ${titulos.join(' | ') || '(nenhum)'}`);
+  }
+  if (!titulos.some((t) => /outras fotos · 3 fotos/.test(t))) {
+    problemas.push('as fotos soltas nao aparecem em "Outras fotos" no fim');
+  }
+  if (!albumTxt.includes('2 seções')) problemas.push('o cabecalho da entrega nao conta as secoes');
+
+  // Tocar na secao ROLA ate ela, e o titulo nao fica escondido sob a barra
+  // fixa — medido em pixels, nao olhado.
+  if ((await nav.count()) > 0) {
+    await nav.getByRole('button', { name: 'Outras fotos' }).click();
+    await q.waitForTimeout(800);
+    const m = await q.evaluate(() => ({
+      y: window.scrollY,
+      topo: document.getElementById('secao-outras')?.getBoundingClientRect().top ?? -1,
+    }));
+    if (m.y < 100) problemas.push(`tocar na secao nao rolou a pagina (scrollY=${m.y})`);
+    if (m.topo < 40) problemas.push(`o titulo da secao ficou sob a barra fixa (top=${Math.round(m.topo)}px)`);
+    await q.evaluate(() => window.scrollTo(0, 0));
+    await q.waitForTimeout(300);
+  }
+}
 
 // A capa: uma imagem grande ANTES da primeira foto da grade. Sem ela a entrega
 // abre numa parede branca, que foi a queixa que originou tudo isto.

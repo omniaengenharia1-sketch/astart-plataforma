@@ -686,6 +686,18 @@ export interface ItemGaleria {
   altura: number | null;
   duracao: number | null;
   bytes: number | null;
+  /** A seção em que a foto está (0094). Nula = fora de qualquer seção. */
+  secaoId: string | null;
+}
+
+/**
+ * Uma seção da galeria (0094): "Festa", "Buffet", "Decoração". É o "set" do
+ * Pixieset — a entrega continua sendo uma, com um link, dividida por dentro.
+ */
+export interface SecaoGaleria {
+  id: string;
+  nome: string;
+  ordem: number;
 }
 
 /** O que a página do link sem conta recebe. */
@@ -700,6 +712,8 @@ export interface Album {
   /** Para a equipe saber qual foto está marcada como capa hoje. */
   capaItemId: string | null;
   favoritos: string[];
+  /** Na ordem em que a cliente navega. Vazio = galeria sem divisão. */
+  secoes: SecaoGaleria[];
   itens: ItemGaleria[];
 }
 

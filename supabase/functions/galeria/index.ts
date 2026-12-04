@@ -37,6 +37,14 @@ interface ItemBruto {
   altura: number | null;
   duracao: number | null;
   bytes: number | null;
+  /** A seção da foto (0094). Nula = fora de qualquer seção. */
+  secaoId: string | null;
+}
+
+interface SecaoBruta {
+  id: string;
+  nome: string;
+  ordem: number;
 }
 
 interface GaleriaBruta {
@@ -49,6 +57,8 @@ interface GaleriaBruta {
   capaItemId: string | null;
   cliente: string | null;
   quando: string | null;
+  /** "Festa", "Buffet", "Decoração" — na ordem em que a cliente navega (0094). */
+  secoes: SecaoBruta[];
   itens: ItemBruto[];
   favoritos: string[];
 }
@@ -225,6 +235,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
       capa: galeria.capa ? (urls.get(galeria.capa) ?? null) : null,
       capaItemId: galeria.capaItemId ?? null,
       favoritos: galeria.favoritos,
+      // As seções passam inteiras: id, nome e ordem não são segredo de ninguém.
+      // `?? []` porque o banco que ainda não aplicou a 0094 não manda a chave.
+      secoes: galeria.secoes ?? [],
       itens: galeria.itens.map((i) => ({
         id: i.id,
         tipo: i.tipo,
@@ -233,6 +246,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
         altura: i.altura,
         duracao: i.duracao,
         bytes: i.bytes,
+        secaoId: i.secaoId ?? null,
         // O caminho do original NÃO sai daqui. Ele só vira URL na ação de
         // baixar, que fica registrada. Senão o link vira hotlink eterno.
         miniatura: i.miniatura ? (urls.get(i.miniatura) ?? null) : null,

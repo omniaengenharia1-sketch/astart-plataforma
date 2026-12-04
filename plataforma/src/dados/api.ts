@@ -49,7 +49,7 @@ import type {
   Publicacao, PublicacaoNova,
   EnvioNaFicha, EquipeEConvites, EtapaLead, EventoNaAgenda, FichaCliente,
   FinanceiroDoCliente, Funil,
-  GaleriaNaLista, ItemDoGrid, ItemGaleria, ItemNaFila, LeadRecebido, MesDeConteudo, NpsDoCliente,
+  GaleriaNaLista, ItemDoGrid, ItemGaleria, ItemNaFila, SecaoGaleria, LeadRecebido, MesDeConteudo, NpsDoCliente,
   PainelCliente, PainelEquipe, PainelFinanceiro, PapelEquipe, PecaNaFila, PedidoDeConvite, Perfil,
   AgendaGoogle, CategoriaFinanceira, CompromissoNaFicha, CompromissoNovo, ContatoDeAgenda,
   LancamentoNovo,
@@ -1218,7 +1218,7 @@ export async function itensDaGaleria(galeriaId: string): Promise<ItemGaleria[]> 
 
   const { data, error } = await sb
     .from('galeria_itens')
-    .select('id, tipo, nome, miniatura_caminho, poster_caminho, largura, altura, duracao_s, tamanho_bytes')
+    .select('id, tipo, nome, miniatura_caminho, poster_caminho, largura, altura, duracao_s, tamanho_bytes, secao_id')
     .eq('galeria_id', galeriaId)
     .eq('pronto', true)
     .order('ordem');
@@ -1229,6 +1229,7 @@ export async function itensDaGaleria(galeriaId: string): Promise<ItemGaleria[]> 
     miniatura_caminho: string | null; poster_caminho: string | null;
     largura: number | null; altura: number | null;
     duracao_s: number | null; tamanho_bytes: number | null;
+    secao_id: string | null;
   }[];
 
   const caminhos = linhas.map((l) => l.miniatura_caminho).filter((c): c is string => !!c);
@@ -1248,7 +1249,61 @@ export async function itensDaGaleria(galeriaId: string): Promise<ItemGaleria[]> 
     altura: l.altura,
     duracao: l.duracao_s,
     bytes: l.tamanho_bytes,
+    secaoId: l.secao_id,
   }));
+}
+
+// ---------------------------------------------------------------------------
+// Seções da galeria (0094) — "festa, buffet, decoração", como no Pixieset.
+//
+// A regra mora no banco (nome único por galeria, foto só em seção da própria
+// galeria, apagar seção solta as fotos). Aqui é só a chamada e o recado.
+// ---------------------------------------------------------------------------
+export async function secoesDaGaleria(galeriaId: string): Promise<SecaoGaleria[]> {
+  if (!sb) {
+    const { secoesExemplo } = await import('./mock');
+    return secoesExemplo(galeriaId);
+  }
+  const { data, error } = await sb
+    .from('galeria_secoes')
+    .select('id, nome, ordem')
+    .eq('galeria_id', galeriaId)
+    .order('ordem')
+    .order('criado_em');
+  if (error) throw new FalhaDados(`Não consegui carregar as seções: ${error.message}`);
+  return (data ?? []) as SecaoGaleria[];
+}
+
+export async function criarSecaoGaleria(galeriaId: string, nome: string): Promise<SecaoGaleria> {
+  if (!sb) {
+    const { criarSecaoExemplo } = await import('./mock');
+    return criarSecaoExemplo(galeriaId, nome);
+  }
+  const { data, error } = await sb.rpc('criar_secao_galeria', { p_galeria: galeriaId, p_nome: nome });
+  if (error) throw new FalhaDados(error.message);
+  return exija(data as SecaoGaleria | null, 'A seção');
+}
+
+/** Apaga a seção. As fotos dela FICAM na galeria, sem seção — nunca somem. */
+export async function removerSecaoGaleria(secaoId: string): Promise<{ nome: string; itensSoltos: number }> {
+  if (!sb) {
+    const { removerSecaoExemplo } = await import('./mock');
+    return removerSecaoExemplo(secaoId);
+  }
+  const { data, error } = await sb.rpc('remover_secao_galeria', { p_secao: secaoId });
+  if (error) throw new FalhaDados(error.message);
+  return exija(data as { nome: string; itensSoltos: number } | null, 'A seção');
+}
+
+/** Move fotos para uma seção, ou para fora de todas (null). Devolve quantas. */
+export async function moverItensParaSecao(itens: string[], secaoId: string | null): Promise<number> {
+  if (!sb) {
+    const { moverItensExemplo } = await import('./mock');
+    return moverItensExemplo(itens, secaoId);
+  }
+  const { data, error } = await sb.rpc('mover_itens_para_secao', { p_itens: itens, p_secao: secaoId });
+  if (error) throw new FalhaDados(error.message);
+  return (data as number | null) ?? 0;
 }
 
 /** O álbum que o cliente LOGADO abre, sem token nenhum. */
@@ -1258,12 +1313,13 @@ export async function albumDoCliente(galeriaId: string): Promise<Album> {
     return albumExemplo(galeriaId);
   }
 
-  const [{ data: cabeca, error: e1 }, itens] = await Promise.all([
+  const [{ data: cabeca, error: e1 }, itens, secoes] = await Promise.all([
     sb.from('galerias')
       .select('titulo, recado, permite_download, capa_item_id, sessoes_captacao(data, clientes(nome))')
       .eq('id', galeriaId)
       .single(),
     itensDaGaleria(galeriaId),
+    secoesDaGaleria(galeriaId),
   ]);
   if (e1) throw new FalhaDados(`Não consegui abrir a galeria: ${e1.message}`);
 
@@ -1295,6 +1351,7 @@ export async function albumDoCliente(galeriaId: string): Promise<Album> {
     capa,
     capaItemId: c.capa_item_id,
     favoritos: ((favs ?? []) as { item_id: string }[]).map((f) => f.item_id),
+    secoes,
     itens,
   };
 }

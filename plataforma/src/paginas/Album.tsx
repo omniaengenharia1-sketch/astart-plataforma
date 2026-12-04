@@ -26,7 +26,9 @@ import { createPortal } from 'react-dom';
 import { Botao } from '../componentes/Botao';
 import { Carregando, Falhou, Vazio } from '../componentes/Estado';
 import { albumDoCliente, definirCapaGaleria, favoritarItem, urlsDosOriginais } from '../dados/api';
-import { albumPorToken, baixarArquivo, baixarItem, baixarTudo, favoritarPorToken, verItem } from '../dados/galeria';
+import {
+  agruparPorSecao, albumPorToken, baixarArquivo, baixarItem, baixarTudo, favoritarPorToken, verItem,
+} from '../dados/galeria';
 import type { FonteAlbum } from '../dados/galeria';
 import { LARGURA, noTamanho } from '../dados/imagem';
 import { diaMes, plural } from '../formato';
@@ -523,18 +525,33 @@ export function Album({
     void carregar();
   }, [carregar]);
 
-  const mostrados = useMemo(
-    () => (album ? album.itens.filter((i) => !soFavoritas || favoritos.has(i.id)) : []),
+  // Por seção (0094), na ordem das seções, "Outras fotos" no fim. Seção sem
+  // nada a mostrar não aparece: ao ver só as escolhidas, uma seção sem
+  // coração nenhum seria um título em cima do vazio.
+  const grupos = useMemo(
+    () => (album
+      ? agruparPorSecao(
+          album.itens.filter((i) => !soFavoritas || favoritos.has(i.id)),
+          album.secoes,
+          'Outras fotos',
+        )
+      : []),
     [album, soFavoritas, favoritos],
   );
+  // A lista achatada, na ordem da página: é por ela que a lupa anda, então
+  // "próxima" na lupa é a próxima na tela, inclusive na virada de seção.
+  const mostrados = useMemo(() => grupos.flatMap((g) => g.itens), [grupos]);
 
   // Fileira mais baixa no celular: com 160px de alvo cabem duas ou três fotos
   // por linha em vez de uma gigante.
   const alvo = larguraGrade < 560 ? 160 : larguraGrade < 1000 ? 230 : 300;
-  const fileiras = useMemo(
-    () => emFileiras(mostrados, larguraGrade, alvo, 10),
-    [mostrados, larguraGrade, alvo],
+  // Cada seção quebra as próprias fileiras: a última fileira de "Festa" não
+  // se completa com a primeira foto de "Buffet".
+  const fileirasPorGrupo = useMemo(
+    () => grupos.map((g) => ({ grupo: g, fileiras: emFileiras(g.itens, larguraGrade, alvo, 10) })),
+    [grupos, larguraGrade, alvo],
   );
+  const ancoraDe = (id: string | null) => (id ? `secao-${id}` : 'secao-outras');
 
   async function favoritar(item: ItemGaleria) {
     const ligar = !favoritos.has(item.id);
@@ -673,6 +690,7 @@ export function Album({
           <p className="rotulo mt-3 text-[rgb(255_255_255/0.72)]">
             {plural(nFotos, 'foto', 'fotos')}
             {nVideos > 0 ? ` · ${plural(nVideos, 'vídeo', 'vídeos')}` : ''}
+            {album.secoes.length > 0 ? ` · ${plural(album.secoes.length, 'seção', 'seções')}` : ''}
             {total > 0 ? ` · ${peso(total)}` : ''}
           </p>
           {album.recado && (
@@ -693,6 +711,25 @@ export function Album({
               <Coracao cheio />
               {soFavoritas ? `Vendo as ${nFav} escolhidas` : `Ver só as ${nFav} escolhidas`}
             </Botao>
+          )}
+          {/* As seções (0094), como os "sets" do Pixieset: um toque leva à
+              seção, na mesma página. Só quando há mais de um grupo a mostrar —
+              navegar entre um lugar só não é navegar. */}
+          {grupos.length > 1 && (
+            <nav aria-label="Seções da galeria" className="flex flex-wrap items-center gap-1">
+              {grupos.map((g) => (
+                <Botao
+                  key={g.id ?? 'outras'}
+                  tamanho="pequeno"
+                  variante="texto"
+                  onClick={() =>
+                    document.getElementById(ancoraDe(g.id))?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                  }
+                >
+                  {g.nome}
+                </Botao>
+              ))}
+            </nav>
           )}
           {!porToken && (
             <span className="legenda">
@@ -734,7 +771,22 @@ export function Album({
           />
         ) : (
           // A grade mede a si mesma; as fileiras só aparecem depois da medida.
-          <div ref={grade} className="mt-6 flex flex-col gap-2.5">
+          <div ref={grade} className="mt-6 flex flex-col gap-10">
+            {fileirasPorGrupo.map(({ grupo, fileiras }) => (
+            <section
+              key={grupo.id ?? 'outras'}
+              id={ancoraDe(grupo.id)}
+              aria-label={grupo.nome ?? undefined}
+              // `scroll-mt`: a barra de ações é fixa no topo; sem a margem, o
+              // título da seção rolaria para debaixo dela.
+              className="flex flex-col gap-2.5 scroll-mt-24"
+            >
+            {grupo.nome && (
+              <h2 className="mb-1 flex flex-wrap items-baseline gap-2 text-[clamp(1.25rem,2.6vw,1.7rem)] font-bold text-tinta">
+                {grupo.nome}
+                <span className="legenda">· {plural(grupo.itens.length, 'foto', 'fotos')}</span>
+              </h2>
+            )}
             {fileiras.map((fileira, nf) => (
               <div key={nf} className="flex gap-2.5">
                 {fileira.itens.map((item) => {
@@ -818,6 +870,8 @@ export function Album({
                   );
                 })}
               </div>
+            ))}
+            </section>
             ))}
           </div>
         )}

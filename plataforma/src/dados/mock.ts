@@ -15,7 +15,7 @@ import type {
   ContaDescoberta, ContaSocial, DadosDeCobranca, Decisao, Publicacao, PublicacaoNova,
   Album, AmbientesDoCliente, ConviteAberto, EntregavelNoProjeto, EquipeEConvites, EtapaLead,
   EventoNaAgenda, FichaCliente, FinanceiroDoCliente, FormatoContrato, Funil,
-  GaleriaNaLista, ItemDoGrid, ItemGaleria,
+  GaleriaNaLista, ItemDoGrid, ItemGaleria, SecaoGaleria,
   EnvioNaFicha, ItemDoLote, ItemNaFila, LancamentoNaLista, LeadNoFunil, LeadRecebido,
   LinkDeAprovacao,
   LoteDoLink, MesDeConteudo, NpsDoCliente, PainelCliente,
@@ -1489,7 +1489,7 @@ interface GaleriaExemplo extends Omit<GaleriaNaLista, 'arquivadaEm' | 'capaItemI
   itens: ItemGaleria[];
 }
 
-const foto = (n: number, nome: string, bytes: number): ItemGaleria => ({
+const foto = (n: number, nome: string, bytes: number, secaoId: string | null = null): ItemGaleria => ({
   id: `g-foto-${n}`,
   tipo: 'foto',
   nome,
@@ -1499,13 +1499,26 @@ const foto = (n: number, nome: string, bytes: number): ItemGaleria => ({
   altura: 4000,
   duracao: null,
   bytes,
+  secaoId,
 });
 
+/**
+ * As seções de exemplo (0094), por galeria. A da padaria vem dividida como a
+ * dona pediu para o aniversário — "festa, buffet, decoração" — para o roteiro
+ * de tela percorrer uma galeria com seções E uma sem (a `gal-2`).
+ */
+const SECOES = new Map<string, SecaoGaleria[]>([
+  ['gal-1', [
+    { id: 'sec-1', nome: 'Produção', ordem: 1 },
+    { id: 'sec-2', nome: 'Making of', ordem: 2 },
+  ]],
+]);
+
 const ITENS_PADARIA: ItemGaleria[] = [
-  foto(1, 'ASTART_padaria_0001.jpg', 8_412_000),
-  foto(2, 'ASTART_padaria_0002.jpg', 7_980_000),
-  foto(3, 'ASTART_padaria_0003.jpg', 9_104_000),
-  foto(4, 'ASTART_padaria_0004.jpg', 8_221_000),
+  foto(1, 'ASTART_padaria_0001.jpg', 8_412_000, 'sec-1'),
+  foto(2, 'ASTART_padaria_0002.jpg', 7_980_000, 'sec-1'),
+  foto(3, 'ASTART_padaria_0003.jpg', 9_104_000, 'sec-1'),
+  foto(4, 'ASTART_padaria_0004.jpg', 8_221_000, 'sec-1'),
   foto(5, 'ASTART_padaria_0005.jpg', 7_640_000),
   foto(6, 'ASTART_padaria_0006.jpg', 8_903_000),
   {
@@ -1518,6 +1531,7 @@ const ITENS_PADARIA: ItemGaleria[] = [
     altura: 2160,
     duracao: 94.5,
     bytes: 1_240_000_000,
+    secaoId: 'sec-2',
   },
   foto(8, 'ASTART_padaria_0008.jpg', 8_060_000),
 ];
@@ -1660,8 +1674,66 @@ export function albumExemplo(chave: string): Album {
     capa,
     capaItemId: capaId,
     favoritos: g.itens.filter((i) => FAVORITOS.has(i.id)).map((i) => i.id),
+    secoes: secoesExemplo(g.id),
     itens: g.itens,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Seções (0094). As mesmas regras do banco, no que a tela consegue ver: nome
+// único por galeria sem distinguir maiúsculas, apagar a seção SOLTA as fotos.
+// ---------------------------------------------------------------------------
+export function secoesExemplo(galeriaId: string): SecaoGaleria[] {
+  return [...(SECOES.get(galeriaId) ?? [])].sort((a, b) => a.ordem - b.ordem);
+}
+
+export function criarSecaoExemplo(galeriaId: string, nome: string): SecaoGaleria {
+  const limpo = nome.trim();
+  if (!limpo) throw new Error('Dê um nome à seção. Ex.: Festa, Buffet, Decoração.');
+  const lista = SECOES.get(galeriaId) ?? [];
+  if (lista.some((s) => s.nome.toLowerCase() === limpo.toLowerCase())) {
+    throw new Error(`Já existe uma seção "${limpo}" nesta galeria.`);
+  }
+  const nova = {
+    id: `sec-${Math.random().toString(36).slice(2, 8)}`,
+    nome: limpo,
+    ordem: Math.max(0, ...lista.map((s) => s.ordem)) + 1,
+  };
+  SECOES.set(galeriaId, [...lista, nova]);
+  return nova;
+}
+
+export function removerSecaoExemplo(secaoId: string): { nome: string; itensSoltos: number } {
+  for (const [galeriaId, lista] of SECOES) {
+    const secao = lista.find((s) => s.id === secaoId);
+    if (!secao) continue;
+    SECOES.set(galeriaId, lista.filter((s) => s.id !== secaoId));
+    // Mexe nos itens de verdade, como a chave estrangeira faz no banco: a
+    // foto fica, a seção dela zera.
+    const g = GALERIAS.find((x) => x.id === galeriaId);
+    let soltos = 0;
+    for (const i of g?.itens ?? []) if (i.secaoId === secaoId) { i.secaoId = null; soltos++; }
+    return { nome: secao.nome, itensSoltos: soltos };
+  }
+  throw new Error('Esta seção não existe mais. Recarregue a galeria.');
+}
+
+export function moverItensExemplo(itens: string[], secaoId: string | null): number {
+  // A galeria dona da seção; sem seção, a dona da primeira foto. As fotos de
+  // exemplo repetem id entre galerias (`g-foto-4` está na padaria e na
+  // Mor), então varrer todas moveria — ou recusaria — a foto da galeria
+  // errada. Uma galeria só, como no banco, onde o id é único.
+  const dona = secaoId
+    ? GALERIAS.find((g) => (SECOES.get(g.id) ?? []).some((s) => s.id === secaoId))
+    : GALERIAS.find((g) => g.itens.some((i) => i.id === itens[0]));
+  if (!dona) throw new Error('Esta seção não existe mais. Recarregue a galeria.');
+  const alvo = dona.itens.filter((i) => itens.includes(i.id));
+  // Seção de OUTRA galeria não entra — é a chave composta do banco.
+  if (alvo.length !== itens.length) {
+    throw new Error('Essas fotos são de outra galeria. Uma seção só recebe fotos da própria galeria.');
+  }
+  for (const i of alvo) i.secaoId = secaoId;
+  return alvo.length;
 }
 
 export function favoritarExemplo(item: string, ligadoAgora: boolean): void {
@@ -1710,6 +1782,7 @@ export async function registrarItemExemplo(
   galeriaId: string,
   arquivo: File,
   aoProgredir: (f: number) => void,
+  secaoId: string | null = null,
 ): Promise<void> {
   const g = GALERIAS.find((x) => x.id === galeriaId);
   if (!g) throw new Error('Galeria não encontrada.');
@@ -1728,6 +1801,7 @@ export async function registrarItemExemplo(
     altura: null,
     duracao: null,
     bytes: arquivo.size,
+    secaoId,
   });
   if (!g.capa) g.capa = url;
   aoProgredir(1);
