@@ -190,7 +190,6 @@ Deno.serve(async (req: Request): Promise<Response> => {
           id: i.id,
           nome: i.nome,
           bytes: i.bytes,
-        secaoId: secoes?.porItem?.[i.id] ?? null,
           // A URL sai LIMPA, sem `&download=`. Quem cola esse parametro e o
           // front (`paraBaixar`, em dados/imagem.ts), porque o painel da equipe
           // baixa sem passar por aqui — assina direto, pelo RLS. Colar nos dois
@@ -240,6 +239,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
         altura: i.altura,
         duracao: i.duracao,
         bytes: i.bytes,
+        secaoId: secoes?.porItem?.[i.id] ?? null,
         // O caminho do original NÃO sai daqui. Ele só vira URL na ação de
         // baixar, que fica registrada. Senão o link vira hotlink eterno.
         miniatura: i.miniatura ? (urls.get(i.miniatura) ?? null) : null,
