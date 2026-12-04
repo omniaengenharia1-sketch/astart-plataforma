@@ -1703,6 +1703,30 @@ export function criarSecaoExemplo(galeriaId: string, nome: string): SecaoGaleria
   return nova;
 }
 
+export function renomearSecaoExemplo(secaoId: string, nome: string): SecaoGaleria {
+  const limpo = nome.trim();
+  if (!limpo) throw new Error('Dê um nome à seção. Ex.: Festa, Buffet, Decoração.');
+  for (const lista of SECOES.values()) {
+    const secao = lista.find((s) => s.id === secaoId);
+    if (!secao) continue;
+    if (lista.some((s) => s.id !== secaoId && s.nome.toLowerCase() === limpo.toLowerCase())) {
+      throw new Error(`Já existe uma seção "${limpo}" nesta galeria.`);
+    }
+    secao.nome = limpo;
+    return secao;
+  }
+  throw new Error('Esta seção não existe mais. Recarregue a galeria.');
+}
+
+export function reordenarSecoesExemplo(galeriaId: string, ids: string[]): void {
+  const lista = SECOES.get(galeriaId) ?? [];
+  const todas = new Set(lista.map((s) => s.id));
+  if (ids.length !== todas.size || new Set(ids).size !== ids.length || ids.some((i) => !todas.has(i))) {
+    throw new Error('Para reordenar, liste todas as seções desta galeria, uma vez cada. Recarregue e tente de novo.');
+  }
+  for (const s of lista) s.ordem = ids.indexOf(s.id) + 1;
+}
+
 export function removerSecaoExemplo(secaoId: string): { nome: string; itensSoltos: number } {
   for (const [galeriaId, lista] of SECOES) {
     const secao = lista.find((s) => s.id === secaoId);

@@ -183,8 +183,43 @@ await p.screenshot({ path: `${SAIDA}/19-galeria-aberta.png`, fullPage: true });
     if ((await fotos()) !== antes) problemas.push(`mover mudou a quantidade de fotos: ${antes} -> ${await fotos()}`);
   }
 
+  // REORDENAR (0095): "Decoração" nasceu por ultimo e vai para primeiro, um
+  // passo por vez. A verificacao e a ORDEM dos titulos na grade, nao o
+  // recado — e a seta "para antes" da primeira tem de ficar desligada.
+  const ordemDosTitulos = async () =>
+    (await p.locator('section h4').allInnerTexts()).map((t) => t.toLowerCase().replace(/\s+/g, ' ').split(' ·')[0]);
+  if ((await ordemDosTitulos()).join(',') !== 'produção,making of,decoração,sem seção') {
+    problemas.push(`antes de reordenar, a ordem era ${(await ordemDosTitulos()).join(',')}`);
+  }
+  await p.getByRole('button', { name: 'Mover a seção Decoração para antes' }).click();
+  await p.waitForTimeout(300);
+  await p.getByRole('button', { name: 'Mover a seção Decoração para antes' }).click();
+  await p.waitForTimeout(300);
+  if ((await ordemDosTitulos()).join(',') !== 'decoração,produção,making of,sem seção') {
+    problemas.push(`depois de duas setas, a ordem ficou ${(await ordemDosTitulos()).join(',')}`);
+  }
+  if (!(await p.getByRole('button', { name: 'Mover a seção Decoração para antes' }).isDisabled())) {
+    problemas.push('a primeira secao ainda oferece "para antes"');
+  }
+
+  // RENOMEAR (0095): o nome muda no titulo da grade, e o nome de OUTRA secao
+  // e recusado com recado.
+  await p.getByRole('button', { name: 'Renomear a seção Decoração' }).click();
+  await p.getByLabel('Novo nome da seção Decoração').fill('produção');
+  await p.getByRole('button', { name: 'Salvar nome' }).click();
+  await p.waitForTimeout(300);
+  if (!(await tem(/já existe uma seção/))) problemas.push('renomear para o nome de outra secao passou sem recado');
+  await p.getByLabel('Novo nome da seção Decoração').fill('Mesa posta');
+  await p.getByRole('button', { name: 'Salvar nome' }).click();
+  await p.waitForTimeout(400);
+  if (!(await tem(/mesa posta · 2 fotos/))) problemas.push('renomear nao mudou o titulo da secao na grade');
+  if (await tem(/decoração · /)) problemas.push('o nome antigo continua na grade depois de renomear');
+  if (!(await tem(/"decoração" virou "mesa posta"/))) problemas.push('renomear nao avisou na tela');
+
   // REMOVER A SECAO: pop-up que diz que as fotos FICAM, e elas ficam mesmo.
-  await p.getByRole('button', { name: 'Remover a seção Decoração' }).click();
+  // Pelo nome novo OU pelo antigo: se renomear falhou, o problema ja esta
+  // anotado acima, e o roteiro segue para cobrar o resto em vez de estourar.
+  await p.getByRole('button', { name: /^Remover a seção (Mesa posta|Decoração)$/ }).click();
   await p.waitForTimeout(250);
   const dialogo = p.getByRole('dialog');
   if ((await dialogo.count()) === 0) {
@@ -195,7 +230,7 @@ await p.screenshot({ path: `${SAIDA}/19-galeria-aberta.png`, fullPage: true });
     await dialogo.getByRole('button', { name: 'Remover a seção' }).click();
     await p.waitForTimeout(500);
   }
-  if (await tem(/decoração · /)) problemas.push('a secao removida continua na grade');
+  if (await tem(/mesa posta · /)) problemas.push('a secao removida continua na grade');
   if ((await fotos()) !== antes) {
     problemas.push(`REMOVER A SECAO MUDOU A QUANTIDADE DE FOTOS: ${antes} -> ${await fotos()}`);
   }

@@ -7,7 +7,8 @@ import { Confirmar } from '../componentes/Confirmar';
 import {
   arquivarGaleria, criarGaleria, criarLinkGaleria, criarSecaoGaleria, definirCapaGaleria,
   excluirGaleria, galeriasDoCliente, itensDaGaleria, moverItensParaSecao, removerItemGaleria,
-  removerSecaoGaleria, revogarLinkGaleria, secoesDaGaleria,
+  removerSecaoGaleria, renomearSecaoGaleria, reordenarSecoesGaleria, revogarLinkGaleria,
+  secoesDaGaleria,
 } from '../dados/api';
 import { agruparPorSecao, naFila, subirItem } from '../dados/galeria';
 import { Album } from './Album';
@@ -488,6 +489,8 @@ export function Galeria({
   const [selecionados, setSelecionados] = useState<Set<string>>(new Set());
   const [destino, setDestino] = useState('');
   const [secaoATirar, setSecaoATirar] = useState<SecaoGaleria | null>(null);
+  // Renomear (0095): qual seção e o nome que está sendo digitado.
+  const [renomeando, setRenomeando] = useState<{ id: string; nome: string } | null>(null);
 
   const { sessao } = useSessao();
   // Excluir e da direcao. O portao de verdade e o `usuario_admin()` da funcao
@@ -592,6 +595,47 @@ export function Galeria({
       setItens(novosItens);
     } catch (x) {
       setErro(x instanceof Error ? x.message : 'Não consegui tirar a seção.');
+    } finally {
+      setMexendo(null);
+    }
+  }
+
+  /** Renomear (0095): "Decoracao" sem cedilha ia para o link da cliente. */
+  async function renomearSecao(galeriaId: string) {
+    if (!renomeando || !renomeando.nome.trim()) return;
+    setErro(null);
+    setMexendo(galeriaId);
+    try {
+      const antes = secoes.find((s) => s.id === renomeando.id)?.nome ?? '';
+      const r = await renomearSecaoGaleria(renomeando.id, renomeando.nome);
+      setSecoes(await secoesDaGaleria(galeriaId));
+      setRenomeando(null);
+      setRecado(`"${antes}" virou "${r.nome}".`);
+    } catch (x) {
+      setErro(x instanceof Error ? x.message : 'Não consegui renomear a seção.');
+    } finally {
+      setMexendo(null);
+    }
+  }
+
+  /**
+   * Reordenar (0095), um passo por vez: a seção troca de lugar com a vizinha.
+   * Manda a lista INTEIRA para o banco, que é o que ele exige — assim nunca
+   * ficam duas com a mesma ordem.
+   */
+  async function reordenarSecao(galeriaId: string, secaoId: string, passo: -1 | 1) {
+    const ids = secoes.map((s) => s.id);
+    const de = ids.indexOf(secaoId);
+    const para = de + passo;
+    if (de < 0 || para < 0 || para >= ids.length) return;
+    [ids[de], ids[para]] = [ids[para] as string, ids[de] as string];
+    setErro(null);
+    setMexendo(galeriaId);
+    try {
+      await reordenarSecoesGaleria(galeriaId, ids);
+      setSecoes(await secoesDaGaleria(galeriaId));
+    } catch (x) {
+      setErro(x instanceof Error ? x.message : 'Não consegui reordenar as seções.');
     } finally {
       setMexendo(null);
     }
@@ -954,15 +998,48 @@ export function Galeria({
                   </p>
                   {secoes.length > 0 && (
                     <div className="mt-3 flex flex-wrap gap-2">
-                      {secoes.map((s) => (
+                      {/* Cada seção é uma cápsula: setas para a ordem (0095),
+                          o nome que vira botão de renomear, a conta e o ×.
+                          Setas e não arrastar: arrastar morreu no Safari da
+                          dona uma vez, e a seta funciona em qualquer motor e
+                          no teclado. */}
+                      {secoes.map((s, posicao) => (
                         <span
                           key={s.id}
-                          className="inline-flex items-center gap-1.5 rounded-full border border-linha bg-superficie py-1 pr-1 pl-3 text-[12.5px]"
+                          className="inline-flex items-center gap-0.5 rounded-full border border-linha bg-superficie p-1 text-[12.5px]"
                         >
-                          <span className="text-tinta">{s.nome}</span>
-                          <span className="legenda">
+                          <button
+                            type="button"
+                            aria-label={`Mover a seção ${s.nome} para antes`}
+                            title="Para antes"
+                            disabled={posicao === 0 || mexendo === g.id}
+                            onClick={() => void reordenarSecao(g.id, s.id, -1)}
+                            className="grid size-6 place-items-center rounded-full text-[10px] leading-none text-tinta-2 hover:bg-superficie-2 hover:text-tinta disabled:opacity-30 disabled:hover:bg-transparent"
+                          >
+                            ◀
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Renomear a seção ${s.nome}`}
+                            title="Clique para renomear"
+                            onClick={() => setRenomeando({ id: s.id, nome: s.nome })}
+                            className="rounded-full px-1.5 text-tinta hover:bg-superficie-2"
+                          >
+                            {s.nome}
+                          </button>
+                          <span className="legenda pr-1">
                             · {(itens ?? []).filter((i) => i.secaoId === s.id).length}
                           </span>
+                          <button
+                            type="button"
+                            aria-label={`Mover a seção ${s.nome} para depois`}
+                            title="Para depois"
+                            disabled={posicao === secoes.length - 1 || mexendo === g.id}
+                            onClick={() => void reordenarSecao(g.id, s.id, 1)}
+                            className="grid size-6 place-items-center rounded-full text-[10px] leading-none text-tinta-2 hover:bg-superficie-2 hover:text-tinta disabled:opacity-30 disabled:hover:bg-transparent"
+                          >
+                            ▶
+                          </button>
                           <button
                             type="button"
                             aria-label={`Remover a seção ${s.nome}`}
@@ -975,6 +1052,36 @@ export function Galeria({
                           </button>
                         </span>
                       ))}
+                    </div>
+                  )}
+                  {renomeando && (
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <span className="rotulo">renomear</span>
+                      <Entrada
+                        aria-label={`Novo nome da seção ${secoes.find((s) => s.id === renomeando.id)?.nome ?? ''}`}
+                        autoFocus
+                        value={renomeando.nome}
+                        onChange={(e) => setRenomeando({ id: renomeando.id, nome: e.target.value })}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            void renomearSecao(g.id);
+                          }
+                          if (e.key === 'Escape') setRenomeando(null);
+                        }}
+                        className="w-56"
+                      />
+                      <Botao
+                        tamanho="pequeno"
+                        variante="primario"
+                        disabled={!renomeando.nome.trim() || mexendo === g.id}
+                        onClick={() => void renomearSecao(g.id)}
+                      >
+                        Salvar nome
+                      </Botao>
+                      <Botao tamanho="pequeno" variante="texto" onClick={() => setRenomeando(null)}>
+                        Cancelar
+                      </Botao>
                     </div>
                   )}
                   <div className="mt-3 flex flex-wrap items-center gap-2">

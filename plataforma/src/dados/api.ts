@@ -1295,6 +1295,31 @@ export async function removerSecaoGaleria(secaoId: string): Promise<{ nome: stri
   return exija(data as { nome: string; itensSoltos: number } | null, 'A seção');
 }
 
+/** Troca o nome da seção (0095). Mesmas regras de criar; a própria não conta como repetida. */
+export async function renomearSecaoGaleria(secaoId: string, nome: string): Promise<SecaoGaleria> {
+  if (!sb) {
+    const { renomearSecaoExemplo } = await import('./mock');
+    return renomearSecaoExemplo(secaoId, nome);
+  }
+  const { data, error } = await sb.rpc('renomear_secao_galeria', { p_secao: secaoId, p_nome: nome });
+  if (error) throw new FalhaDados(error.message);
+  return exija(data as SecaoGaleria | null, 'A seção');
+}
+
+/**
+ * Grava a ordem das seções (0095). Recebe TODAS, na ordem: o banco recusa
+ * lista pela metade, para nunca haver duas seções com a mesma ordem.
+ */
+export async function reordenarSecoesGaleria(galeriaId: string, ids: string[]): Promise<void> {
+  if (!sb) {
+    const { reordenarSecoesExemplo } = await import('./mock');
+    reordenarSecoesExemplo(galeriaId, ids);
+    return;
+  }
+  const { error } = await sb.rpc('reordenar_secoes_galeria', { p_galeria: galeriaId, p_ids: ids });
+  if (error) throw new FalhaDados(error.message);
+}
+
 /** Move fotos para uma seção, ou para fora de todas (null). Devolve quantas. */
 export async function moverItensParaSecao(itens: string[], secaoId: string | null): Promise<number> {
   if (!sb) {
