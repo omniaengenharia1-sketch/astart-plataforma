@@ -190,6 +190,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
           id: i.id,
           nome: i.nome,
           bytes: i.bytes,
+        secaoId: secoes?.porItem?.[i.id] ?? null,
           // A URL sai LIMPA, sem `&download=`. Quem cola esse parametro e o
           // front (`paraBaixar`, em dados/imagem.ts), porque o painel da equipe
           // baixa sem passar por aqui — assina direto, pelo RLS. Colar nos dois
@@ -213,7 +214,12 @@ Deno.serve(async (req: Request): Promise<Response> => {
     ),
     ...(galeria.capa ? [galeria.capa] : []),
   ];
-  const urls = await assinar(sb, caminhos, SEGUNDOS_MINIATURA);
+  const [urls, sec] = await Promise.all([
+    assinar(sb, caminhos, SEGUNDOS_MINIATURA),
+    sb.rpc('secoes_do_album', { p_galeria: galeria.galeriaId }),
+  ]);
+  // Se a migration ainda não chegou, o link continua mostrando todas as fotos.
+  const secoes = sec.data as { secoes?: { id: string; nome: string }[]; porItem?: Record<string, string> } | null;
 
   return new Response(
     JSON.stringify({
@@ -225,6 +231,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       capa: galeria.capa ? (urls.get(galeria.capa) ?? null) : null,
       capaItemId: galeria.capaItemId ?? null,
       favoritos: galeria.favoritos,
+      secoes: secoes?.secoes ?? [],
       itens: galeria.itens.map((i) => ({
         id: i.id,
         tipo: i.tipo,
