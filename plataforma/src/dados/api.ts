@@ -9,6 +9,7 @@
 // em modo exemplo; nada finge estar ligado.
 // =============================================================================
 import { enderecoDeChegada, ligado, sb } from './supabase';
+import { esquemaDeSecoesIndisponivel, listarSecoesGaleria } from './secoesGaleria';
 import {
   SESSAO_CLIENTE, SESSAO_DONO, SESSAO_EQUIPE,
   abrirChamadoExemplo, agendaExemplo, ambientesExemplo, definirPapelExemplo,
@@ -1216,19 +1217,19 @@ export async function itensDaGaleria(galeriaId: string): Promise<ItemGaleria[]> 
     return albumExemplo(galeriaId).itens;
   }
 
-  const { data, error } = await sb
-    .from('galeria_itens')
-    .select('id, tipo, nome, miniatura_caminho, poster_caminho, largura, altura, duracao_s, tamanho_bytes')
-    .eq('galeria_id', galeriaId)
-    .eq('pronto', true)
-    .order('ordem');
+  const cliente = sb;
+  const base = 'id, tipo, nome, miniatura_caminho, poster_caminho, largura, altura, duracao_s, tamanho_bytes';
+  const buscar = (colunas: string) => cliente.from('galeria_itens')
+    .select(colunas).eq('galeria_id', galeriaId).eq('pronto', true).order('ordem');
+  let { data, error } = await buscar(base + ', secao_id');
+  if (esquemaDeSecoesIndisponivel(error)) ({ data, error } = await buscar(base));
   if (error) throw new FalhaDados(`Não consegui abrir a galeria: ${error.message}`);
 
-  const linhas = (data ?? []) as {
+  const linhas = (data ?? []) as unknown as {
     id: string; tipo: 'foto' | 'video'; nome: string;
     miniatura_caminho: string | null; poster_caminho: string | null;
     largura: number | null; altura: number | null;
-    duracao_s: number | null; tamanho_bytes: number | null;
+    duracao_s: number | null; tamanho_bytes: number | null; secao_id?: string | null;
   }[];
 
   const caminhos = linhas.map((l) => l.miniatura_caminho).filter((c): c is string => !!c);
@@ -1248,6 +1249,7 @@ export async function itensDaGaleria(galeriaId: string): Promise<ItemGaleria[]> 
     altura: l.altura,
     duracao: l.duracao_s,
     bytes: l.tamanho_bytes,
+    secaoId: l.secao_id ?? null,
   }));
 }
 
@@ -1258,12 +1260,13 @@ export async function albumDoCliente(galeriaId: string): Promise<Album> {
     return albumExemplo(galeriaId);
   }
 
-  const [{ data: cabeca, error: e1 }, itens] = await Promise.all([
+  const [{ data: cabeca, error: e1 }, itens, secoes] = await Promise.all([
     sb.from('galerias')
       .select('titulo, recado, permite_download, capa_item_id, sessoes_captacao(data, clientes(nome))')
       .eq('id', galeriaId)
       .single(),
     itensDaGaleria(galeriaId),
+    listarSecoesGaleria(galeriaId),
   ]);
   if (e1) throw new FalhaDados(`Não consegui abrir a galeria: ${e1.message}`);
 
@@ -1295,6 +1298,7 @@ export async function albumDoCliente(galeriaId: string): Promise<Album> {
     capa,
     capaItemId: c.capa_item_id,
     favoritos: ((favs ?? []) as { item_id: string }[]).map((f) => f.item_id),
+    secoes: secoes ?? [],
     itens,
   };
 }

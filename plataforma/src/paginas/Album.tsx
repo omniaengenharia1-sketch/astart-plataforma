@@ -488,6 +488,7 @@ export function Album({
   const [erro, setErro] = useState<string | null>(null);
   const [favoritos, setFavoritos] = useState<Set<string>>(new Set());
   const [soFavoritas, setSoFavoritas] = useState(false);
+  const [secaoAtiva, setSecaoAtiva] = useState('todas');
   const [aberto, setAberto] = useState<number | null>(null);
   const [baixando, setBaixando] = useState<string | null>(null);
   const [erroBaixa, setErroBaixa] = useState<string | null>(null);
@@ -506,7 +507,7 @@ export function Album({
     const observador = new ResizeObserver(medir);
     observador.observe(el);
     return () => observador.disconnect();
-  }, [album]);
+  }, [album, secaoAtiva, soFavoritas, favoritos]);
 
   const carregar = useCallback(async () => {
     setErro(null);
@@ -520,12 +521,17 @@ export function Album({
   }, [porToken, token, galeriaId]);
 
   useEffect(() => {
+    setSecaoAtiva('todas');
+    setAberto(null);
     void carregar();
   }, [carregar]);
 
   const mostrados = useMemo(
-    () => (album ? album.itens.filter((i) => !soFavoritas || favoritos.has(i.id)) : []),
-    [album, soFavoritas, favoritos],
+    () => (album ? album.itens.filter((i) =>
+      (!soFavoritas || favoritos.has(i.id)) &&
+      (secaoAtiva === 'todas' || (secaoAtiva === 'sem-secao' ? !i.secaoId : i.secaoId === secaoAtiva)),
+    ) : []),
+    [album, soFavoritas, favoritos, secaoAtiva],
   );
 
   // Fileira mais baixa no celular: com 160px de alvo cabem duas ou três fotos
@@ -632,6 +638,17 @@ export function Album({
   // numa parede branca não parece entrega.
   const capa = album.capa ?? album.itens.find((i) => i.tipo === 'foto')?.miniatura ?? null;
   const capaUrl = capa ? noTamanho(capa, LARGURA.capa, 82) : null;
+  const contagem = new Map<string, number>();
+  for (const i of album.itens) {
+    const chave = i.secaoId ?? 'sem-secao';
+    contagem.set(chave, (contagem.get(chave) ?? 0) + 1);
+  }
+  const secoesVisiveis = (album.secoes ?? []).filter((s) => contagem.has(s.id));
+  const navegacao = secoesVisiveis.length ? [
+    { id: 'todas', nome: 'Todas', total: album.itens.length },
+    ...secoesVisiveis.map((s) => ({ ...s, total: contagem.get(s.id) ?? 0 })),
+    ...(contagem.has('sem-secao') ? [{ id: 'sem-secao', nome: 'Sem seção', total: contagem.get('sem-secao') ?? 0 }] : []),
+  ] : [];
 
   return (
     <div className="pb-20">
@@ -692,6 +709,27 @@ export function Album({
           )}
         </div>
       </header>
+
+      {navegacao.length > 0 && (
+        <nav aria-label="Seções da galeria" className="px-5 pt-5 sm:px-8 lg:px-12">
+          <div className="flex flex-wrap gap-2">
+            {navegacao.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                aria-pressed={secaoAtiva === s.id}
+                onClick={() => { setAberto(null); setSecaoAtiva(s.id); }}
+                className={`min-h-10 rounded-full border px-4 py-2 text-sm font-semibold transition-colors ${secaoAtiva === s.id
+                  ? 'border-[#e89bbb] bg-[#f7a9cb] text-[#23111c]'
+                  : porToken ? 'border-white/20 bg-white/5 text-white hover:bg-white/15'
+                  : 'border-linha bg-superficie-2 text-tinta hover:bg-superficie-3'}`}
+              >
+                {s.nome} <span className="ml-1 opacity-70">{s.total}</span>
+              </button>
+            ))}
+          </div>
+        </nav>
+      )}
 
       {/* Só ocupa espaço quando há um filtro ou instrução para a equipe. */}
       {(nFav > 0 || (equipe && !porToken)) && (
