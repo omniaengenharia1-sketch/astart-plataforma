@@ -11,7 +11,7 @@ export function AlbumPublico() {
   const { token = '' } = useParams();
 
   return (
-    <div className="relative min-h-dvh text-tinta">
+    <div className="relative min-h-dvh bg-[#111117] text-white">
       {/* A LOGO FLUTUA SOBRE A CAPA, NÃO EMPURRA A CAPA PARA BAIXO.
 
           Antes esta barra ocupava 74px de altura no topo da página, e a foto
@@ -34,7 +34,7 @@ export function AlbumPublico() {
         <Album fonte={{ tipo: 'token', token }} quem="cliente" />
       </main>
 
-      <footer className="border-t border-linha-fraca px-5 py-7 text-center sm:px-8 lg:px-12">
+      <footer className="px-5 py-7 text-center text-white/70 sm:px-8 lg:px-12">
         <span className="rotulo">entregue por astart studio</span>
       </footer>
     </div>

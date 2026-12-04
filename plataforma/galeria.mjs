@@ -357,8 +357,8 @@ if ((await q.locator('figure img').count()) < 6) problemas.push('o album nao car
 // abre numa parede branca, que foi a queixa que originou tudo isto.
 if ((await q.locator('header img').count()) < 1) problemas.push('o album abriu sem capa');
 
-// Capa real da entrega: a foto cabe inteira, e título/download não cobrem a
-// foto. Sem favoritos a barra extra não deve existir.
+// Capa de ponta a ponta com âncora no alto para o rosto. No celular o
+// texto não cobre a foto; no desktop ele fica no rodapé da própria capa.
 const escolhidasNaAbertura = q.locator('figure button[aria-label^="Tirar"]');
 for (let faltam = await escolhidasNaAbertura.count(); faltam > 0; faltam--) {
   await escolhidasNaAbertura.first().click();
@@ -374,17 +374,22 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
   const foto = await capa.evaluate((img) => ({
     carregou: img.naturalWidth > 0 && img.naturalHeight > 0,
     fit: getComputedStyle(img).objectFit,
+    position: getComputedStyle(img).objectPosition,
+    largura: img.getBoundingClientRect().width,
     fim: img.getBoundingClientRect().bottom,
   }));
   const titulo = await q.locator('main h1').evaluate((el) => el.getBoundingClientRect().top);
   const baixar = q.getByRole('button', { name: /baixar tudo em alta/i });
-  const fimCapa = await q.locator('main header').evaluate((el) => el.getBoundingClientRect().bottom);
   const baixarBox = await baixar.boundingBox();
-  if (!foto.carregou || foto.fit !== 'contain' || titulo < foto.fim) {
-    problemas.push(`${width}px: foto da capa cortada ou texto sobre a imagem`);
+  const header = await q.locator('main header').boundingBox();
+  if (!foto.carregou || foto.fit !== 'cover' || foto.position !== '50% 4%' || Math.abs(foto.largura - width) > 1) {
+    problemas.push(`${width}px: capa não preenche a largura com o ponto focal no alto`);
   }
-  if (!baixarBox || baixarBox.y < foto.fim || baixarBox.y + baixarBox.height > fimCapa + 1) {
-    problemas.push(`${width}px: botão de baixar não está no cabeçalho abaixo da foto`);
+  if ((width < 640 && titulo < foto.fim) || (width >= 640 && titulo >= foto.fim)) {
+    problemas.push(`${width}px: título fora da posição esperada`);
+  }
+  if (!header || !baixarBox || baixarBox.y + baixarBox.height > header.y + header.height + 1) {
+    problemas.push(`${width}px: botão de baixar saiu do cabeçalho`);
   }
   if (await q.locator('[data-album-acoes]').count()) {
     problemas.push(`${width}px: barra de ações apareceu sem favoritos`);
