@@ -2599,6 +2599,16 @@ const PESQUISAS: PesquisaExemplo[] = [
     comentario: 'Travou no meio do projeto, voltou depois.', quem: 'Karla Bernardo', quando: emDias(-30) },
 ];
 
+export function abrirPesquisaNpsExemplo(clienteId: string, competencia: string): void {
+  if (PESQUISAS.some((p) => p.clienteId === clienteId && p.competencia === competencia)) {
+    throw new Error('Já existe uma pesquisa para este cliente nesse mês.');
+  }
+  PESQUISAS.push({
+    id: crypto.randomUUID(), clienteId, competencia, nota: null,
+    comentario: null, quem: null, quando: null,
+  });
+}
+
 export function npsResumoExemplo(): ResumoNps {
   const respondidas = PESQUISAS.filter((p): p is PesquisaExemplo & { nota: number } => p.nota !== null);
   const conta2 = (f: (n: number) => boolean) => respondidas.filter((p) => f(p.nota)).length;

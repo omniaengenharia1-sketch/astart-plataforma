@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bloco, Fita, Marca } from '../componentes/Bloco';
 import { Carregando, Falhou, Vazio } from '../componentes/Estado';
+import { NovaPesquisaNps } from '../componentes/NovaPesquisaNps';
+import { useSessao } from '../sessao';
 import { npsResumo } from '../dados/api';
 import { haQuanto, plural } from '../formato';
 import type { ResumoNps } from '../dados/tipos';
@@ -41,6 +43,9 @@ function Barra({ r }: { r: ResumoNps }) {
 }
 
 export function Feedbacks() {
+  const { sessao } = useSessao();
+  const podeAbrir = sessao.tipo === 'equipe'
+    && sessao.perfil.ativo && ['admin', 'operacao'].includes(sessao.perfil.papel);
   const [resumo, setResumo] = useState<ResumoNps | null>(null);
   const [erro, setErro] = useState<string | null>(null);
 
@@ -67,11 +72,15 @@ export function Feedbacks() {
       <div className="pt-9">
         <div className="rotulo">feedbacks · últimos 6 meses</div>
         <h1 className="titulao mt-2 text-[clamp(1.8rem,5vw,2.8rem)]">
-          {reclamacoes.length === 0
-            ? 'Ninguém reclamando.'
-            : `${plural(reclamacoes.length, 'cliente insatisfeito', 'clientes insatisfeitos')}.`}
+          {resumo.respostas === 0
+            ? 'Feedbacks dos clientes'
+            : reclamacoes.length === 0
+              ? 'Ninguém reclamando.'
+              : `${plural(reclamacoes.length, 'cliente insatisfeito', 'clientes insatisfeitos')}.`}
         </h1>
       </div>
+
+      {podeAbrir && <NovaPesquisaNps aoAbrir={() => void carregar()} />}
 
       <div className="escada mt-7 grid grid-cols-2 gap-4 xl:grid-cols-4">
         <Bloco rotulo="NPS" destaque={resumo.nps === null ? '—' : String(resumo.nps)} />
@@ -94,13 +103,13 @@ export function Feedbacks() {
         </div>
       )}
 
-      {resumo.respostas === 0 ? (
-        <Vazio
-          titulo="Nenhuma resposta."
-          explica="A pesquisa sai todo mês para quem tem contrato ativo."
-        />
-      ) : (
-        <div className="mt-9 grid items-start gap-9 lg:grid-cols-[1fr_320px]">
+      <div className="mt-9 grid items-start gap-9 lg:grid-cols-[1fr_320px]">
+        {resumo.respostas === 0 ? (
+          <Vazio
+            titulo="Nenhuma resposta ainda."
+            explica="As notas e os comentários aparecem aqui quando os clientes respondem no portal."
+          />
+        ) : (
           <div>
             <Fita>O que escreveram</Fita>
             {resumo.ultimas.length === 0 ? (
@@ -122,12 +131,12 @@ export function Feedbacks() {
                         {u.clienteId ? (
                           <Link
                             to={`/clientes/${u.clienteId}`}
-              className="risca font-bold hover:text-pink-texto"
+                            className="risca font-bold hover:text-pink-texto"
                           >
                             {u.clienteNome}
                           </Link>
                         ) : (
-             <span className="font-bold">{u.clienteNome}</span>
+                          <span className="font-bold">{u.clienteNome}</span>
                         )}
                         <span className="rotulo">{haQuanto(u.quando)}</span>
                       </div>
@@ -139,27 +148,27 @@ export function Feedbacks() {
               </ul>
             )}
           </div>
+        )}
 
-          <aside aria-label="Pesquisas sem resposta">
-            <Fita>Sem responder</Fita>
-            {resumo.semResposta.length === 0 ? (
-              <p className="py-4 text-tinta-3">Todo mundo respondeu.</p>
-            ) : (
-              <ul className="border-t border-linha-fraca">
-                {resumo.semResposta.map((s, i) => (
-                  <li
-                    key={`${s.clienteNome}-${s.competencia}-${i}`}
-                    className="flex items-baseline justify-between gap-3 border-b border-linha-fraca py-3"
-                  >
-          <span className="font-bold">{s.clienteNome}</span>
-                    <span className="rotulo shrink-0">{s.competencia.slice(0, 7)}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </aside>
-        </div>
-      )}
+        <aside aria-label="Pesquisas sem resposta">
+          <Fita>Sem responder</Fita>
+          {resumo.semResposta.length === 0 ? (
+            <p className="py-4 text-tinta-3">Nenhuma pesquisa aguardando resposta.</p>
+          ) : (
+            <ul className="border-t border-linha-fraca">
+              {resumo.semResposta.map((s, i) => (
+                <li
+                  key={`${s.clienteNome}-${s.competencia}-${i}`}
+                  className="flex items-baseline justify-between gap-3 border-b border-linha-fraca py-3"
+                >
+                  <span className="font-bold">{s.clienteNome}</span>
+                  <span className="rotulo shrink-0">{s.competencia.slice(0, 7)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </aside>
+      </div>
     </div>
   );
 }

@@ -34,7 +34,7 @@ import {
   minhaAgendaGoogleExemplo,
   contratosACobrarExemplo, criarLancamentoExemplo, editarLancamentoExemplo,
   estornarLancamentoExemplo, gerarCobrancasDoMesExemplo, liquidarLancamentoExemplo,
-  npsDoClienteExemplo, npsResumoExemplo, painelFinanceiroExemplo, responderNpsExemplo,
+  abrirPesquisaNpsExemplo, npsDoClienteExemplo, npsResumoExemplo, painelFinanceiroExemplo, responderNpsExemplo,
   revogarLinkExemplo,
   enviarExemplo, equipeEConvitesExemplo, fichaExemplo, filaExemplo, itemDoEntregavelExemplo,
   listaClientesExemplo, moverPecaExemplo, mudarAcessoExemplo, painelClienteExemplo,
@@ -1860,6 +1860,39 @@ export async function gridDoCliente(clienteId: string): Promise<ItemDoGrid[]> {
 // ---------------------------------------------------------------------------
 // Feedbacks (NPS)
 // ---------------------------------------------------------------------------
+
+export function mesAtualNps(): string {
+  const partes = new Intl.DateTimeFormat('pt-BR', {
+    timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit',
+  }).formatToParts(new Date());
+  const parte = (tipo: string) => partes.find((p) => p.type === tipo)?.value;
+  return `${parte('year')}-${parte('month')}`;
+}
+
+export async function abrirPesquisaNps(clienteId: string, mes: string): Promise<void> {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes) || mes > mesAtualNps() || mes.startsWith('0000-')) {
+    throw new FalhaDados('Escolha o mês atual ou um mês anterior.');
+  }
+  const ficha = await fichaCliente(clienteId);
+  if (!ficha.cliente.ativo || !ficha.modulos.includes('nps')) {
+    throw new FalhaDados('O feedback não está disponível no portal deste cliente.');
+  }
+  if (!ficha.contatos.some((contato) => contato.ativo)) {
+    throw new FalhaDados('Este cliente ainda não tem um contato ativo no portal. Confira os acessos na ficha do cliente.');
+  }
+  const competencia = `${mes}-01`;
+  if (!sb) return abrirPesquisaNpsExemplo(clienteId, competencia);
+
+  const { data, error: erroUsuario } = await sb.auth.getUser();
+  if (erroUsuario || !data.user) throw new FalhaDados('Entre novamente para abrir a pesquisa.');
+  // Neste módulo, enviada_em marca a abertura no portal. Não aciona mensageria.
+  const { error } = await sb.from('nps_pesquisas').insert({
+    cliente_id: clienteId, competencia, enviada_em: new Date().toISOString(), criado_por: data.user.id,
+  });
+  if (error?.code === '23505') throw new FalhaDados('Já existe uma pesquisa para este cliente nesse mês.');
+  if (error?.code === '42501') throw new FalhaDados('Seu perfil não pode abrir pesquisas de feedback.');
+  if (error) throw new FalhaDados('Não consegui abrir a pesquisa. Tente de novo.');
+}
 
 export async function npsResumo(): Promise<ResumoNps> {
   if (!sb) return npsResumoExemplo();
