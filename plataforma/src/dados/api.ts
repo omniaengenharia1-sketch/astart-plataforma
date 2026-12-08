@@ -1525,7 +1525,7 @@ export async function favoritarItem(itemId: string, ligadoAgora: boolean): Promi
 export async function previaDoOriginal(
   galeriaId: string,
   itemId: string,
-  transform: { width?: number; height?: number; quality: number },
+  transform: { width: number; height: number; quality: number; resize: 'contain' },
 ): Promise<string | null> {
   if (!sb) return null;
   const { data: item, error } = await sb.from('galeria_itens')

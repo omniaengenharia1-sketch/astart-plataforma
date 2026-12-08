@@ -164,7 +164,7 @@ export async function verItem(fonte: FonteAlbum, item: string, transform: Transf
       token: fonte.token,
       acao: 'previa',
       item,
-      medida: transform.height ?? transform.width,
+      medida: transform.width,
     });
     return r.url?.includes('/storage/v1/render/image/sign/') ? r.url : null;
   }

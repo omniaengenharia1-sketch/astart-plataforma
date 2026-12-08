@@ -158,7 +158,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     const retrato = (alvo.altura ?? 0) > (alvo.largura ?? 0);
     const original = retrato ? alvo.altura : alvo.largura;
     const medida = Math.max(1, original ? Math.min(original, solicitada) : solicitada);
-    const transform = { ...(retrato ? { height: medida } : { width: medida }), quality: medida >= 1600 ? 94 : 92 };
+    const transform = { width: medida, height: medida, resize: 'contain' as const, quality: medida >= 1600 ? 94 : 92 };
     const { data } = await sb.storage.from(BALDE).createSignedUrl(alvo.caminho, SEGUNDOS_VER, { transform });
     return new Response(JSON.stringify({ id: alvo.id, url: data?.signedUrl ?? null }), { headers: cabecalhos(req) });
   }

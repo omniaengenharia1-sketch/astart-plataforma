@@ -57,7 +57,7 @@ export function noTamanho(url: string | null, medida: number, qualidade = 72, ei
 }
 
 /** Solicita só a resolução útil da foto aberta, com folga para telas Retina. */
-export type TransformacaoLupa = { width?: number; height?: number; quality: number };
+export type TransformacaoLupa = { width: number; height: number; quality: number; resize: 'contain' };
 export function tamanhoDaLupa(
   largura: number | null,
   altura: number | null,
@@ -76,7 +76,7 @@ export function tamanhoDaLupa(
   const faixa = [960, 1280, 1600, 2000, 2400].find((n) => n >= pixels) ?? 2400;
   const ladoOriginal = retrato ? altura : largura;
   const medida = ladoOriginal && ladoOriginal > 0 ? Math.min(faixa, ladoOriginal) : faixa;
-  return { [retrato ? 'height' : 'width']: medida, quality: faixa >= 1600 ? 94 : 92 };
+  return { width: medida, height: medida, resize: 'contain', quality: medida >= 1600 ? 94 : 92 };
 }
 
 /**
