@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>Piloto de Drive · Astart</title>
+<style>
+:root{font:17px/1.55 system-ui;color-scheme:light dark}main{max-width:36rem;margin:8vh auto;padding:1.2rem}
+label{display:block;margin:.8rem 0}input{display:block;width:100%;padding:.55rem;box-sizing:border-box}
+button{padding:.6rem .8rem;margin:.25rem .25rem .25rem 0}code{word-break:break-all}
+</style>
+<main>
+<h1>Piloto privado de galerias</h1>
+<p>O piloto usa apenas uma imagem fictícia. Não lê nem altera álbuns antigos. A autorização temporária fica na memória desta aba e é descartada ao fechar.</p>
+<form id="prepare">
+  <label>Número do projeto de teste <input id="project" required inputmode="numeric" autocomplete="off"></label>
+  <label>ID público do cliente OAuth <input id="client" required autocomplete="off"></label>
+  <label>Chave do seletor (restrita ao ambiente de teste) <input id="key" type="password" required autocomplete="off"></label>
+  <button id="connect" type="submit">Autorizar no Google</button>
+</form>
+<button id="choose" type="button" hidden>Selecionar pasta</button>
+<button id="run" type="button" hidden>Enviar e baixar imagem fictícia</button>
+<p id="status" role="status" aria-live="polite"></p>
+</main>
+<script src="https://accounts.google.com/gsi/client" async></script>
+<script src="https://apis.google.com/js/api.js" async></script>
+<script type="module" src="./piloto.mjs"></script>
+</html>
