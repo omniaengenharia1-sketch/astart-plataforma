@@ -136,6 +136,12 @@ export function driveStorage({clientId,clientSecret,refreshToken,fetcher=fetch,n
     return f;
   }
 
+  async function driveAccount() {
+    const about=await (await request(url('/drive/v3/about',{fields:'user(emailAddress)'}))).json();
+    if(typeof about?.user?.emailAddress!=='string') throw new DriveError('Conta do Drive não identificada.');
+    return about.user.emailAddress.trim().toLowerCase();
+  }
+
   async function reserveId() {
     const j=await (await request(url('/drive/v3/files/generateIds',{count:'1',space:'drive'}))).json();
     return driveId(j.ids?.[0]??'');
@@ -215,5 +221,5 @@ export function driveStorage({clientId,clientSecret,refreshToken,fetcher=fetch,n
     }
     return new Response(r.body,{status:r.status,headers});
   }
-  return {requirePrivateFolder,reserveId,createAlbum,startUpload,writeChunk,confirmUpload,readOriginal};
+  return {driveAccount,requirePrivateFolder,reserveId,createAlbum,startUpload,writeChunk,confirmUpload,readOriginal};
 }
