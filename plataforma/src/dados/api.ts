@@ -1521,6 +1521,20 @@ export async function favoritarItem(itemId: string, ligadoAgora: boolean): Promi
   if (error) throw new FalhaDados(error.message);
 }
 
+/** Prévia de uma única foto do painel, com transformação no token assinado. */
+export async function previaDoOriginal(
+  galeriaId: string,
+  itemId: string,
+  transform: { width: number; height: number; quality: number; resize: 'contain' },
+): Promise<string | null> {
+  if (!sb) return null;
+  const { data: item, error } = await sb.from('galeria_itens')
+    .select('caminho').eq('galeria_id', galeriaId).eq('id', itemId).eq('pronto', true).maybeSingle();
+  if (error || !item?.caminho) return null;
+  const { data } = await sb.storage.from('galerias').createSignedUrl(item.caminho, 900, { transform });
+  return data?.signedUrl ?? null;
+}
+
 /**
  * URLs dos originais para o cliente logado. Ele lê o bucket por política
  * (0035), então assina direto — sem passar pela função do link.

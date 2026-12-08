@@ -39,8 +39,6 @@ export const LARGURA = {
    * falta. Pedir menos seria jogar fora nitidez que já está no arquivo.
    */
   capa: 2000,
-  /** A foto aberta na lupa. */
-  lente: 1600,
 } as const;
 
 /**
@@ -56,6 +54,29 @@ export function noTamanho(url: string | null, medida: number, qualidade = 72, ei
   const base = url.replace('/object/sign/', '/render/image/sign/');
   const junta = base.includes('?') ? '&' : '?';
   return `${base}${junta}${eixo}=${medida}&quality=${qualidade}`;
+}
+
+/** Solicita só a resolução útil da foto aberta, com folga para telas Retina. */
+export type TransformacaoLupa = { width: number; height: number; quality: number; resize: 'contain' };
+export function tamanhoDaLupa(
+  largura: number | null,
+  altura: number | null,
+  tela: { largura: number; altura: number; densidade: number },
+): TransformacaoLupa {
+  const proporcao = largura && altura && largura > 0 && altura > 0 ? largura / altura : null;
+  // Reserva o cabeçalho/rodapé e mantém o mesmo enquadramento (object-contain).
+  const disponivelX = Math.max(1, tela.largura - (tela.largura >= 640 ? 112 : 16));
+  const disponivelY = Math.max(1, tela.altura - 144);
+  const retrato = proporcao !== null && proporcao < 1;
+  const ladoUtil = proporcao === null ? disponivelX
+    : retrato ? Math.min(disponivelY, disponivelX / proporcao)
+    : Math.min(disponivelX, disponivelY * proporcao);
+  const pixels = ladoUtil * Math.min(2.5, Math.max(1, tela.densidade));
+  // Faixas fixas evitam uma versão diferente a cada pixel de tela.
+  const faixa = [960, 1280, 1600, 2000, 2400].find((n) => n >= pixels) ?? 2400;
+  const ladoOriginal = retrato ? altura : largura;
+  const medida = ladoOriginal && ladoOriginal > 0 ? Math.min(faixa, ladoOriginal) : faixa;
+  return { width: medida, height: medida, resize: 'contain', quality: medida >= 1600 ? 94 : 92 };
 }
 
 /**
