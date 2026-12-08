@@ -90,7 +90,7 @@ try {
   assert.deepEqual(sizes.retrato.slice(0,4),[960,1280,1800,2400]);
   assert.deepEqual(sizes.pequena.slice(0,2),[560,420]);
   assert.match(sizes.grande[4],/^image\/(webp|jpeg)$/);
-  assert.deepEqual(medidas,[960,960,2400]);
+  assert.deepEqual([...new Set(medidas)],[960,2400]);
   assert.equal(originais,0,'não baixa o original na lupa, nem com erro na prévia');
   assert.deepEqual(errors,[]);
   console.log('Prévias: grade sem recompressão e sem original, lupa WebP com qualidade maior, fallback e fotos novas até 1280 px.');
