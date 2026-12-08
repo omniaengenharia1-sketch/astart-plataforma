@@ -50,12 +50,12 @@ export const LARGURA = {
  * exemplo, URL de blob no modo demonstração, ou um dia em que o Storage mude de
  * caminho. Melhor servir a imagem pesada do que não servir imagem nenhuma.
  */
-export function noTamanho(url: string | null, largura: number, qualidade = 72): string | null {
+export function noTamanho(url: string | null, medida: number, qualidade = 72, eixo: 'width' | 'height' = 'width'): string | null {
   if (!url) return url;
   if (!url.includes('/object/sign/')) return url;
   const base = url.replace('/object/sign/', '/render/image/sign/');
   const junta = base.includes('?') ? '&' : '?';
-  return `${base}${junta}width=${largura}&quality=${qualidade}`;
+  return `${base}${junta}${eixo}=${medida}&quality=${qualidade}`;
 }
 
 /**
