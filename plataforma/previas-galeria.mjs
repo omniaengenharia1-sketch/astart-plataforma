@@ -5,7 +5,8 @@ const app = 'http://localhost:4178';
 const fake = 'https://galeria-fixture.invalid';
 const thumb = fake + '/storage/v1/object/sign/galerias/previa.webp?token=falso';
 const orig = fake + '/storage/v1/object/sign/galerias/original.png?token=falso';
-const otimizada = orig.replace('/object/sign/','/render/image/sign/') + '&width=1600&quality=88';
+const otimizada = orig.replace('/object/sign/','/render/image/sign/') + '&width=960&quality=92';
+const retina = orig.replace('/object/sign/','/render/image/sign/') + '&width=2400&quality=94';
 const browser = await chromium.launch({executablePath:process.env.CHROME,args:['--no-sandbox']});
 try {
   const p = await browser.newPage({viewport:{width:390,height:844}});
@@ -31,7 +32,7 @@ try {
     }
     if(u.pathname.includes('/render/image/')&&u.pathname.includes('previa.webp'))transformouMini=true;
     if(r.request().url()===orig){originais++;}
-    if(r.request().url()===otimizada){pedidos++;await podeEntregar;if(falhar)return r.fulfill({status:500,headers:h});}
+    if([otimizada,retina].includes(r.request().url())){pedidos++;await podeEntregar;if(falhar)return r.fulfill({status:500,headers:h});}
     return r.fulfill({headers:h,contentType:'image/png',body:png});
   });
   await p.goto(app+'/g/galeria-ficticia-com-token');
@@ -58,6 +59,17 @@ try {
   await falha;
   await p.waitForFunction(()=>!document.querySelector('[role=dialog] img[aria-hidden="true"]'));
   assert.equal(await photo.getAttribute('src'),thumb);
+  await modal.getByText('Mostrando a miniatura. A prévia nítida não carregou.',{exact:true}).waitFor();
+
+  // Em Retina de desktop, apenas a foto aberta recebe a versão maior.
+  await p.setViewportSize({width:1440,height:900});
+  await p.addInitScript(() => Object.defineProperty(window, 'devicePixelRatio', { value: 2 }));
+  await p.reload();
+  falhar=false;
+  await abrir.click();
+  await p.waitForFunction((o)=>[...document.querySelectorAll('[role=dialog] img')].some(i=>i.src===o&&i.getAttribute('aria-hidden')==='false'&&i.naturalWidth>0),retina);
+  assert.equal(await photo.getAttribute('src'),retina);
+  assert.equal(await abrir.locator('img').getAttribute('src'),thumb);
 
   const sizes=await p.evaluate(async()=>{
     const {derivadasDe}=await import('/src/dados/derivadas.ts');

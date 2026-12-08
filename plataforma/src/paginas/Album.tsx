@@ -28,7 +28,7 @@ import { Carregando, Falhou, Vazio } from '../componentes/Estado';
 import { albumDoCliente, definirCapaGaleria, favoritarItem, urlsDosOriginais } from '../dados/api';
 import { albumPorToken, baixarArquivo, baixarItem, baixarTudo, favoritarPorToken, verItem } from '../dados/galeria';
 import type { FonteAlbum } from '../dados/galeria';
-import { LARGURA, noTamanho } from '../dados/imagem';
+import { LARGURA, noTamanho, previaDaLupa } from '../dados/imagem';
 import { diaMes, plural } from '../formato';
 import type { Album as Alb, ItemGaleria } from '../dados/tipos';
 
@@ -174,15 +174,18 @@ function Acao({
 /** A lupa: o item aberto, com teclado. Esc fecha, setas andam. */
 /** Só busca a prévia maior na lupa, mantendo a pequena até decodificar. */
 function FotoDaLupa({
-  miniatura, original, nome, largura, altura,
+  miniatura, original, nome, largura, altura, fonteFalhou,
 }: {
   miniatura: string | null; original: string | null; nome: string;
-  largura: number | null; altura: number | null;
+  largura: number | null; altura: number | null; fonteFalhou: boolean;
 }) {
   const [carregada, setCarregada] = useState<string | null>(null);
   const [falhou, setFalhou] = useState<string | null>(null);
-  const eixo = (altura ?? 0) > (largura ?? 0) ? 'height' : 'width';
-  const previaMaior = noTamanho(original, LARGURA.lente, 88, eixo);
+  // Fixa a faixa durante a exibição: girar/redimensionar não dispara outro download.
+  const [tela] = useState(() => ({
+    largura: window.innerWidth, altura: window.innerHeight, densidade: window.devicePixelRatio || 1,
+  }));
+  const previaMaior = previaDaLupa(original, largura, altura, tela);
   const mostrandoMaior = !!previaMaior && carregada === previaMaior && falhou !== previaMaior;
   const tamanho = 'max-h-[calc(100dvh-9rem)] max-w-full object-contain [grid-area:1/1]';
   return (
@@ -201,9 +204,11 @@ function FotoDaLupa({
           className={tamanho + (!mostrandoMaior ? ' opacity-0' : '')}
         />
       )}
-      {!miniatura && !mostrandoMaior && (
-        <span role="status" className="[grid-area:1/1] text-tinta-3">
-          {falhou ? 'Não consegui carregar esta foto.' : 'Carregando foto…'}
+      {!mostrandoMaior && (fonteFalhou || (previaMaior && falhou === previaMaior) || !miniatura) && (
+        <span role="status" className="z-10 self-end rounded-full bg-superficie-2 px-3 py-1 text-xs text-tinta [grid-area:1/1]">
+          {fonteFalhou || falhou
+            ? miniatura ? 'Mostrando a miniatura. A prévia nítida não carregou.' : 'Não consegui carregar esta foto.'
+            : 'Carregando foto…'}
         </span>
       )}
     </div>
@@ -250,6 +255,7 @@ function Lente({
    * assinar de novo a cada passo seria um pedido por seta.
    */
   const [grandes, setGrandes] = useState<Record<string, string>>({});
+  const [fonteFalhou, setFonteFalhou] = useState<string | null>(null);
   /** Ocupa a linha do nome do arquivo por alguns segundos, e volta. */
   const [recado, setRecado] = useState<string | null>(null);
   /** Onde o dedo encostou, para saber se arrastou e para que lado. */
@@ -260,15 +266,15 @@ function Lente({
     let valeu = true;
     void verItem(fonte, item.id)
       .then((url) => {
-        if (valeu && url) setGrandes((g) => ({ ...g, [item.id]: url }));
+        if (!valeu) return;
+        if (url) {
+          setFonteFalhou((falha) => falha === item.id ? null : falha);
+          setGrandes((g) => ({ ...g, [item.id]: url }));
+        } else {
+          setFonteFalhou(item.id);
+        }
       })
-      // Falhou? A miniatura continua na tela. Pior que uma foto menos nítida é
-      // uma lupa que abre vazia porque a assinatura não voltou.
-      //
-      // Sem aviso de "carregando em alta": a referência não tem nenhum, e a
-      // troca da miniatura pelo original é invisível quando chega rápido. Texto
-      // que pisca a cada foto cansa mais do que informa.
-      .catch(() => {});
+      .catch(() => { if (valeu) setFonteFalhou(item.id); });
     return () => {
       valeu = false;
     };
@@ -442,6 +448,7 @@ function Lente({
             largura={item.largura}
             altura={item.altura}
             miniatura={item.miniatura}
+            fonteFalhou={fonteFalhou === item.id}
             original={grandes[item.id] ?? null}
           />
         )}
