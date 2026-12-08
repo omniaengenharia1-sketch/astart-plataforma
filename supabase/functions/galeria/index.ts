@@ -100,7 +100,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   if (req.method !== 'POST') return erro(req, 'Use POST.', 405);
 
-  let pedido: { token?: string; acao?: string; item?: string; quem?: string; ligado?: boolean };
+  let pedido: { token?: string; acao?: string; item?: string; quem?: string; ligado?: boolean; medida?: unknown };
   try {
     pedido = await req.json();
   } catch {
@@ -143,6 +143,24 @@ Deno.serve(async (req: Request): Promise<Response> => {
     });
     if (e) return erro(req, e.message, 400);
     return new Response(JSON.stringify({ ok: true }), { headers: cabecalhos(req) });
+  }
+
+  // Para imagens privadas, a transformação deve fazer parte da assinatura.
+  // Apenas a foto aberta é tratada; a grade e as URLs de download não mudam.
+  if (acao === 'previa') {
+    if (!pedido.item) return erro(req, 'Faltou dizer qual item.', 400);
+    const alvo = galeria.itens.find((i) => i.id === pedido.item && i.tipo === 'foto');
+    if (!alvo) return erro(req, 'Item nao encontrado.', 404);
+    const solicitada = pedido.medida;
+    if (typeof solicitada !== 'number' || !Number.isInteger(solicitada) || solicitada < 1 || solicitada > 2400) {
+      return erro(req, 'Tamanho de previa invalido.', 400);
+    }
+    const retrato = (alvo.altura ?? 0) > (alvo.largura ?? 0);
+    const original = retrato ? alvo.altura : alvo.largura;
+    const medida = Math.max(1, original ? Math.min(original, solicitada) : solicitada);
+    const transform = { ...(retrato ? { height: medida } : { width: medida }), quality: medida >= 1600 ? 94 : 92 };
+    const { data } = await sb.storage.from(BALDE).createSignedUrl(alvo.caminho, SEGUNDOS_VER, { transform });
+    return new Response(JSON.stringify({ id: alvo.id, url: data?.signedUrl ?? null }), { headers: cabecalhos(req) });
   }
 
   // acao = ver: o original de UM item, assinado para olhar.
@@ -249,3 +267,4 @@ Deno.serve(async (req: Request): Promise<Response> => {
     { headers: cabecalhos(req) },
   );
 });
+

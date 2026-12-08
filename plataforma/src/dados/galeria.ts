@@ -9,7 +9,7 @@
 import { Zip, ZipPassThrough } from 'fflate';
 import { ligado, sb } from './supabase';
 import { derivadasDe, ehVideo } from './derivadas';
-import { paraBaixar } from './imagem';
+import { paraBaixar, type TransformacaoLupa } from './imagem';
 import { registrarItemExemplo } from './mock';
 import type { Album, EnvioEmCurso, ItemGaleria } from './tipos';
 
@@ -151,7 +151,7 @@ export async function albumPorToken(token: string): Promise<Album> {
  * agência usa esse registro para saber se o cliente já pegou as fotos. Abrir
  * para olhar não é pegar.
  */
-export async function verItem(fonte: FonteAlbum, item: string): Promise<string | null> {
+export async function verItem(fonte: FonteAlbum, item: string, transform: TransformacaoLupa): Promise<string | null> {
   if (!sb) {
     // No modo exemplo não há original separado: a "miniatura" é o arquivo.
     const { albumExemplo } = await import('./mock');
@@ -162,16 +162,16 @@ export async function verItem(fonte: FonteAlbum, item: string): Promise<string |
   if (fonte.tipo === 'token') {
     const r = await chamarFuncao<{ url: string | null }>({
       token: fonte.token,
-      acao: 'ver',
+      acao: 'previa',
       item,
+      medida: transform.height ?? transform.width,
     });
-    return r.url;
+    return r.url?.includes('/storage/v1/render/image/sign/') ? r.url : null;
   }
 
   // A equipe está logada e o RLS já sabe quem é: assina direto, sem função.
-  const { urlsDosOriginais } = await import('./api');
-  const [arquivo] = await urlsDosOriginais(fonte.galeriaId, item);
-  return arquivo?.url ?? null;
+  const { previaDoOriginal } = await import('./api');
+  return previaDoOriginal(fonte.galeriaId, item, transform);
 }
 
 export async function favoritarPorToken(

@@ -28,7 +28,7 @@ import { Carregando, Falhou, Vazio } from '../componentes/Estado';
 import { albumDoCliente, definirCapaGaleria, favoritarItem, urlsDosOriginais } from '../dados/api';
 import { albumPorToken, baixarArquivo, baixarItem, baixarTudo, favoritarPorToken, verItem } from '../dados/galeria';
 import type { FonteAlbum } from '../dados/galeria';
-import { LARGURA, noTamanho, previaDaLupa } from '../dados/imagem';
+import { LARGURA, noTamanho, tamanhoDaLupa } from '../dados/imagem';
 import { diaMes, plural } from '../formato';
 import type { Album as Alb, ItemGaleria } from '../dados/tipos';
 
@@ -174,18 +174,12 @@ function Acao({
 /** A lupa: o item aberto, com teclado. Esc fecha, setas andam. */
 /** Só busca a prévia maior na lupa, mantendo a pequena até decodificar. */
 function FotoDaLupa({
-  miniatura, original, nome, largura, altura, fonteFalhou,
+  miniatura, previaMaior, nome, fonteFalhou,
 }: {
-  miniatura: string | null; original: string | null; nome: string;
-  largura: number | null; altura: number | null; fonteFalhou: boolean;
+  miniatura: string | null; previaMaior: string | null; nome: string; fonteFalhou: boolean;
 }) {
   const [carregada, setCarregada] = useState<string | null>(null);
   const [falhou, setFalhou] = useState<string | null>(null);
-  // Fixa a faixa durante a exibição: girar/redimensionar não dispara outro download.
-  const [tela] = useState(() => ({
-    largura: window.innerWidth, altura: window.innerHeight, densidade: window.devicePixelRatio || 1,
-  }));
-  const previaMaior = previaDaLupa(original, largura, altura, tela);
   const mostrandoMaior = !!previaMaior && carregada === previaMaior && falhou !== previaMaior;
   const tamanho = 'max-h-[calc(100dvh-9rem)] max-w-full object-contain [grid-area:1/1]';
   return (
@@ -242,6 +236,11 @@ function Lente({
   ehCapa: (item: ItemGaleria) => boolean;
 }) {
   const item = itens[indice];
+  // Fixa a faixa durante a exibição: girar/redimensionar não dispara outro download.
+  const [tela] = useState(() => ({
+    largura: window.innerWidth, altura: window.innerHeight, densidade: window.devicePixelRatio || 1,
+  }));
+
 
   /**
    * O endereço do ORIGINAL de cada item, pedido sob demanda.
@@ -264,7 +263,7 @@ function Lente({
   useEffect(() => {
     if (!item || item.tipo === 'video' || grandes[item.id]) return;
     let valeu = true;
-    void verItem(fonte, item.id)
+    void verItem(fonte, item.id, tamanhoDaLupa(item.largura, item.altura, tela))
       .then((url) => {
         if (!valeu) return;
         if (url) {
@@ -278,7 +277,7 @@ function Lente({
     return () => {
       valeu = false;
     };
-  }, [item, fonte, grandes]);
+  }, [item, fonte, grandes, tela]);
 
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => {
@@ -445,11 +444,9 @@ function Lente({
           <FotoDaLupa
             key={item.id}
             nome={item.nome}
-            largura={item.largura}
-            altura={item.altura}
             miniatura={item.miniatura}
             fonteFalhou={fonteFalhou === item.id}
-            original={grandes[item.id] ?? null}
+            previaMaior={grandes[item.id] ?? null}
           />
         )}
 

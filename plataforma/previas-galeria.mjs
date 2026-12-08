@@ -5,8 +5,8 @@ const app = 'http://localhost:4178';
 const fake = 'https://galeria-fixture.invalid';
 const thumb = fake + '/storage/v1/object/sign/galerias/previa.webp?token=falso';
 const orig = fake + '/storage/v1/object/sign/galerias/original.png?token=falso';
-const otimizada = orig.replace('/object/sign/','/render/image/sign/') + '&width=960&quality=92';
-const retina = orig.replace('/object/sign/','/render/image/sign/') + '&width=2400&quality=94';
+const otimizada = orig.replace('/object/sign/','/render/image/sign/') + '-mobile';
+const retina = orig.replace('/object/sign/','/render/image/sign/') + '-retina';
 const browser = await chromium.launch({executablePath:process.env.CHROME,args:['--no-sandbox']});
 try {
   const p = await browser.newPage({viewport:{width:390,height:844}});
@@ -14,7 +14,7 @@ try {
   await p.route('https://fonts.googleapis.com/**',r=>r.fulfill({contentType:'text/css',body:''}));
   await p.route('https://fonts.gstatic.com/**',r=>r.abort());
   let originalChegou;const podeEntregar=new Promise(ok=>{originalChegou=ok;});
-  let falhar=false, pedidos=0, originais=0, transformouMini=false;
+  let falhar=false, pedidos=0, originais=0, transformouMini=false; const medidas=[];
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/n8sAAAAASUVORK5CYII=', 'base64');
   await p.route(fake+'/**',async r=>{
     const h={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,POST,OPTIONS'};
@@ -22,7 +22,8 @@ try {
     const u=new URL(r.request().url());
     if(u.pathname.includes('/functions/v1/galeria')){
       const input=r.request().postDataJSON();
-      return r.fulfill({headers:h,json:input.acao==='ver'?{url:orig}:{
+      if(input.acao==='previa') medidas.push(input.medida);
+      return r.fulfill({headers:h,json:input.acao==='previa'?{url:input.medida===2400?retina:otimizada}:{
         galeriaId:'teste',titulo:'Teste de prévias',recado:null,capa:fake+'/storage/v1/object/sign/galerias/capa.webp?token=falso',capaItemId:null,cliente:null,quando:null,
         permiteDownload:false,favoritos:[],secoes:[],itens:[{
           id:'foto-teste',tipo:'foto',nome:'foto de teste.png',largura:2400,altura:1600,
@@ -89,6 +90,7 @@ try {
   assert.deepEqual(sizes.retrato.slice(0,4),[960,1280,1800,2400]);
   assert.deepEqual(sizes.pequena.slice(0,2),[560,420]);
   assert.match(sizes.grande[4],/^image\/(webp|jpeg)$/);
+  assert.deepEqual(medidas,[960,960,2400]);
   assert.equal(originais,0,'não baixa o original na lupa, nem com erro na prévia');
   assert.deepEqual(errors,[]);
   console.log('Prévias: grade sem recompressão e sem original, lupa WebP com qualidade maior, fallback e fotos novas até 1280 px.');

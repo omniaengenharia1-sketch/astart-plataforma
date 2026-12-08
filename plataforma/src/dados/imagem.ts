@@ -57,12 +57,12 @@ export function noTamanho(url: string | null, medida: number, qualidade = 72, ei
 }
 
 /** Solicita só a resolução útil da foto aberta, com folga para telas Retina. */
-export function previaDaLupa(
-  url: string | null,
+export type TransformacaoLupa = { width?: number; height?: number; quality: number };
+export function tamanhoDaLupa(
   largura: number | null,
   altura: number | null,
   tela: { largura: number; altura: number; densidade: number },
-): string | null {
+): TransformacaoLupa {
   const proporcao = largura && altura && largura > 0 && altura > 0 ? largura / altura : null;
   // Reserva o cabeçalho/rodapé e mantém o mesmo enquadramento (object-contain).
   const disponivelX = Math.max(1, tela.largura - (tela.largura >= 640 ? 112 : 16));
@@ -76,7 +76,7 @@ export function previaDaLupa(
   const faixa = [960, 1280, 1600, 2000, 2400].find((n) => n >= pixels) ?? 2400;
   const ladoOriginal = retrato ? altura : largura;
   const medida = ladoOriginal && ladoOriginal > 0 ? Math.min(faixa, ladoOriginal) : faixa;
-  return noTamanho(url, medida, faixa >= 1600 ? 94 : 92, retrato ? 'height' : 'width');
+  return { [retrato ? 'height' : 'width']: medida, quality: faixa >= 1600 ? 94 : 92 };
 }
 
 /**
