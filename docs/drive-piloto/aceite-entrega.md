@@ -20,3 +20,6 @@ Não usar foto de cliente no teste inicial, nem usar o token temporário do pilo
 Só após os testes acima, confirmar inequivocamente o álbum. Guardar manifesto e cópia anterior intocada; copiar bytes e validar hash e contagem antes de alterar referência. Conferir o mesmo link, seções, capa, favoritos, permissões, prévias e arquivos baixados. Não tocar nas demais galerias antigas.
 
 Para ligar a proteção na interface, após conciliar este ramo com o `main` que já tem a correção de prévias, aplique `docs/drive-piloto/ligar-pacote.patch` a partir da raiz do repositório e rode o typecheck. O patch foi testado localmente sobre a versão de produção `cc64ce2` e fica fora da aplicação até a conciliação.
+
+### Prévia ampliada: codificação local
+`cd plataforma && node --test src/dados/galeria-previa-drive.test.mjs` verifica regras de tamanho, proporção, formato e falha com canvas simulado. O módulo gera a prévia ampliada a partir do original, sem mexer no original nem mudar a miniatura da grade. A geração precisa ocorrer no envio das fotos do Drive; gravar em caminho privado determinado pelo servidor, registrar separadamente da miniatura e entregar apenas pela ação de prévia com as permissões da galeria. Até ligar esse caminho e testar com canvas real, a integração não está pronta para publicar.
