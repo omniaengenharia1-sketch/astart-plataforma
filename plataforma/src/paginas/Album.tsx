@@ -172,6 +172,37 @@ function Acao({
 }
 
 /** A lupa: o item aberto, com teclado. Esc fecha, setas andam. */
+/** Mantém a prévia visível enquanto o original é decodificado. */
+function FotoDaLupa({miniatura, original, nome}: {miniatura: string | null; original: string | null; nome: string}) {
+  const [carregada, setCarregada] = useState<string | null>(null);
+  const [falhou, setFalhou] = useState<string | null>(null);
+  const mostrandoOriginal = !!original && carregada === original && falhou !== original;
+  const tamanho = 'max-h-[calc(100dvh-9rem)] max-w-full object-contain [grid-area:1/1]';
+  return (
+    <div className="grid min-h-0 w-full place-items-center px-2 sm:px-14">
+      {miniatura && !mostrandoOriginal && <img src={miniatura} alt={nome} className={tamanho} />}
+      {original && falhou !== original && (
+        <img
+          key={original}
+          src={original}
+          alt={mostrandoOriginal ? nome : ''}
+          aria-hidden={!mostrandoOriginal}
+          decoding="async"
+          fetchPriority="high"
+          onLoad={() => setCarregada(original)}
+          onError={() => setFalhou(original)}
+          className={tamanho + (!mostrandoOriginal ? ' opacity-0' : '')}
+        />
+      )}
+      {!miniatura && !mostrandoOriginal && (
+        <span role="status" className="[grid-area:1/1] text-tinta-3">
+          {falhou ? 'Não consegui carregar esta foto.' : 'Carregando foto…'}
+        </span>
+      )}
+    </div>
+  );
+}
+
 function Lente({
   itens,
   indice,
@@ -398,44 +429,11 @@ function Lente({
             className="max-h-full max-w-full rounded-[var(--raio)]"
           />
         ) : (
-          <img
-            // O original quando ele chega; a miniatura enquanto não chega.
-            //
-            // SÓ O ORIGINAL passa pelo redimensionador. Nele isso se paga:
-            // pedir 6000px para mostrar em 1600 é baixar quinze vezes mais do
-            // que a tela usa.
-            //
-            // Na miniatura não se pagava — e ainda piorava. Ela tem 640px, e
-            // mandá-la ao redimensionador pedindo 1600 é pedir que AUMENTEM
-            // uma imagem pequena: o arquivo cresce, a espera cresce, e a foto
-            // de espera fica mais borrada do que a própria miniatura. Além de
-            // gastar uma "imagem de origem" da cota de transformação, que é
-            // contada por imagem distinta no mês.
-            //
-            // Medido nesta galeria: as miniaturas guardadas têm de 72 a 129 kB
-            // em 640px. Servida direto, a foto de espera aparece na hora, sem
-            // passar por servidor nenhum.
-            src={
-              noTamanho(grandes[item.id] ?? null, LARGURA.lente) ??
-              item.miniatura ??
-              ''
-            }
-            alt={item.nome}
-            // MEDIDA DE TELA, não porcentagem. `max-h-full` é `max-height:100%`
-            // e exige que o pai tenha altura DEFINIDA; dentro deste flex ele
-            // não tem, então o navegador trata como "sem limite" e desenha a
-            // foto no tamanho natural. Medido na galeria da cliente:
-            //
-            //   natural 1365x2048 · caixa 1365x2048 · janela 1440x900
-            //
-            // São 2048px de altura em 900 de espaço: aparece um pedaço escuro
-            // do meio da foto, que é a "tela preta". Com a miniatura de 640px o
-            // MESMO defeito aparecia como "foto pequena no preto" — uma causa,
-            // dois sintomas, e eu tratei como duas coisas diferentes.
-            //
-            // `dvh` e `vw` resolvem sempre, sem depender do pai. 9rem desconta a
-            // barra de cima mais o nome do arquivo embaixo.
-            className="max-h-[calc(100dvh-9rem)] max-w-full object-contain"
+          <FotoDaLupa
+            key={item.id}
+            nome={item.nome}
+            miniatura={item.miniatura}
+            original={grandes[item.id] ?? null}
           />
         )}
 
@@ -795,9 +793,9 @@ export function Album({
                       >
                         {item.miniatura ? (
                           <img
-                            // Pede pelo tamanho em que aparece. Era o arquivo
-                            // inteiro, e a grade pesava 77 MB.
-                            src={noTamanho(item.miniatura, LARGURA.grade) ?? ''}
+                            // Já é uma cópia pequena: não recomprimir a prévia.
+                            // O original só é solicitado ao abrir a lupa.
+                            src={item.miniatura}
                             alt={item.nome}
                             loading="lazy"
                             decoding="async"

@@ -20,6 +20,8 @@ export interface Derivadas {
 }
 
 const LADO_MINIATURA = 640;
+const LADO_PREVIA_FOTO = 1280;
+const ORCAMENTO_FOTO = 300 * 1024;
 
 /**
  * `toBlob` NÃO avisa quando não sabe o formato pedido — ele devolve PNG.
@@ -41,17 +43,23 @@ const LADO_MINIATURA = 640;
  * navegador codifica desde sempre. PNG de fotografia é recusado de propósito —
  * é o pior dos dois mundos, pesado e sem ganho que alguém veja numa miniatura.
  */
-async function paraBlob(tela: HTMLCanvasElement): Promise<Blob> {
+async function paraBlob(tela: HTMLCanvasElement, foto = false): Promise<Blob> {
   const tentar = (tipo: string, qualidade: number): Promise<Blob | null> =>
     new Promise((resolve) => tela.toBlob((b) => resolve(b), tipo, qualidade));
 
-  for (const [tipo, qualidade] of [
-    ['image/webp', 0.82],
-    ['image/jpeg', 0.82],
-  ] as const) {
-    const b = await tentar(tipo, qualidade);
-    // `b.type` é o que o navegador REALMENTE produziu, não o que foi pedido.
-    if (b && b.type === tipo) return b;
+  // Para fotos, preserve detalhes finos antes de baixar a qualidade.
+  // O orçamento evita que uma grade comprima a conexão mais que a foto.
+  const qualidades = foto ? [0.91, 0.87, 0.83] : [0.82];
+  let menor: Blob | null = null;
+  for (const tipo of ['image/webp', 'image/jpeg']) {
+    for (const qualidade of qualidades) {
+      const b = await tentar(tipo, qualidade);
+      if (!b || b.type !== tipo) break;
+      if (!foto || b.size <= ORCAMENTO_FOTO) return b;
+      if (!menor || b.size < menor.size) menor = b;
+    }
+    // Não recodifica em outro formato só para perseguir um orçamento flexível.
+    if (menor) return menor;
   }
 
   throw new Error('Nao consegui gerar a miniatura neste navegador.');
@@ -216,30 +224,36 @@ export async function paraJpegDaMeta(arquivo: File): Promise<Convertida> {
   }
 }
 
-function encolher(largura: number, altura: number): [number, number] {
-  const escala = Math.min(1, LADO_MINIATURA / Math.max(largura, altura));
+function encolher(largura: number, altura: number, limite = LADO_MINIATURA): [number, number] {
+  const escala = Math.min(1, limite / Math.max(largura, altura));
   return [Math.max(1, Math.round(largura * escala)), Math.max(1, Math.round(altura * escala))];
 }
 
 async function deFoto(arquivo: File): Promise<Derivadas> {
-  // createImageBitmap decodifica fora da thread principal: com 300 fotos na
-  // fila, decodificar no <img> trava a aba inteira.
-  const bitmap = await createImageBitmap(arquivo);
-  const [l, a] = encolher(bitmap.width, bitmap.height);
-  const tela = document.createElement('canvas');
-  tela.width = l;
-  tela.height = a;
-  tela.getContext('2d')?.drawImage(bitmap, 0, 0, l, a);
-  const miniatura = await paraBlob(tela);
-  const saida: Derivadas = {
-    miniatura,
-    poster: null,
-    largura: bitmap.width,
-    altura: bitmap.height,
-    duracao: null,
-  };
-  bitmap.close();
-  return saida;
+  const bitmap = await createImageBitmap(arquivo, { imageOrientation: 'from-image' });
+  try {
+    const [l, a] = encolher(bitmap.width, bitmap.height, LADO_PREVIA_FOTO);
+    const tela = document.createElement('canvas');
+    tela.width = l;
+    tela.height = a;
+    const ctx = tela.getContext('2d');
+    if (!ctx) throw new Error('Não consegui criar a prévia.');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    // JPEG não tem transparência. O mesmo fundo deixa JPEG e WebP consistentes.
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, l, a);
+    ctx.drawImage(bitmap, 0, 0, l, a);
+    return {
+      miniatura: await paraBlob(tela, true),
+      poster: null,
+      largura: bitmap.width,
+      altura: bitmap.height,
+      duracao: null,
+    };
+  } finally {
+    bitmap.close();
+  }
 }
 
 function deVideo(arquivo: File): Promise<Derivadas> {
