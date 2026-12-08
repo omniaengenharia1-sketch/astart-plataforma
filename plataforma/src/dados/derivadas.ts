@@ -21,7 +21,7 @@ export interface Derivadas {
 
 const LADO_MINIATURA = 640;
 const LADO_PREVIA_FOTO = 1280;
-const ORCAMENTO_FOTO = 300 * 1024;
+const ORCAMENTO_FOTO = 240 * 1024;
 
 /**
  * `toBlob` NÃO avisa quando não sabe o formato pedido — ele devolve PNG.
@@ -49,7 +49,7 @@ async function paraBlob(tela: HTMLCanvasElement, foto = false): Promise<Blob> {
 
   // Para fotos, preserve detalhes finos antes de baixar a qualidade.
   // O orçamento evita que uma grade comprima a conexão mais que a foto.
-  const qualidades = foto ? [0.91, 0.87, 0.83] : [0.82];
+  const qualidades = foto ? [0.90, 0.85, 0.80] : [0.82];
   let menor: Blob | null = null;
   for (const tipo of ['image/webp', 'image/jpeg']) {
     for (const qualidade of qualidades) {
@@ -232,20 +232,25 @@ function encolher(largura: number, altura: number, limite = LADO_MINIATURA): [nu
 async function deFoto(arquivo: File): Promise<Derivadas> {
   const bitmap = await createImageBitmap(arquivo, { imageOrientation: 'from-image' });
   try {
-    const [l, a] = encolher(bitmap.width, bitmap.height, LADO_PREVIA_FOTO);
     const tela = document.createElement('canvas');
-    tela.width = l;
-    tela.height = a;
-    const ctx = tela.getContext('2d');
-    if (!ctx) throw new Error('Não consegui criar a prévia.');
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    // JPEG não tem transparência. O mesmo fundo deixa JPEG e WebP consistentes.
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, l, a);
-    ctx.drawImage(bitmap, 0, 0, l, a);
+    let miniatura: Blob | null = null;
+    for (const limite of [LADO_PREVIA_FOTO, 1024, 800, 640]) {
+      const [l, a] = encolher(bitmap.width, bitmap.height, limite);
+      tela.width = l;
+      tela.height = a;
+      const ctx = tela.getContext('2d');
+      if (!ctx) throw new Error('Não consegui criar a prévia.');
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, l, a);
+      ctx.drawImage(bitmap, 0, 0, l, a);
+      miniatura = await paraBlob(tela, true);
+      if (miniatura.size <= ORCAMENTO_FOTO) break;
+    }
+    if (!miniatura) throw new Error('Não consegui criar a prévia.');
     return {
-      miniatura: await paraBlob(tela, true),
+      miniatura,
       poster: null,
       largura: bitmap.width,
       altura: bitmap.height,

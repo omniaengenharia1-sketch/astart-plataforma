@@ -172,29 +172,36 @@ function Acao({
 }
 
 /** A lupa: o item aberto, com teclado. Esc fecha, setas andam. */
-/** Mantém a prévia visível enquanto o original é decodificado. */
-function FotoDaLupa({miniatura, original, nome}: {miniatura: string | null; original: string | null; nome: string}) {
+/** Só busca a prévia maior na lupa, mantendo a pequena até decodificar. */
+function FotoDaLupa({
+  miniatura, original, nome, largura, altura,
+}: {
+  miniatura: string | null; original: string | null; nome: string;
+  largura: number | null; altura: number | null;
+}) {
   const [carregada, setCarregada] = useState<string | null>(null);
   const [falhou, setFalhou] = useState<string | null>(null);
-  const mostrandoOriginal = !!original && carregada === original && falhou !== original;
+  const eixo = (altura ?? 0) > (largura ?? 0) ? 'height' : 'width';
+  const previaMaior = noTamanho(original, LARGURA.lente, 88, eixo);
+  const mostrandoMaior = !!previaMaior && carregada === previaMaior && falhou !== previaMaior;
   const tamanho = 'max-h-[calc(100dvh-9rem)] max-w-full object-contain [grid-area:1/1]';
   return (
     <div className="grid min-h-0 w-full place-items-center px-2 sm:px-14">
-      {miniatura && !mostrandoOriginal && <img src={miniatura} alt={nome} className={tamanho} />}
-      {original && falhou !== original && (
+      {miniatura && !mostrandoMaior && <img src={miniatura} alt={nome} className={tamanho} />}
+      {previaMaior && falhou !== previaMaior && (
         <img
-          key={original}
-          src={original}
-          alt={mostrandoOriginal ? nome : ''}
-          aria-hidden={!mostrandoOriginal}
+          key={previaMaior}
+          src={previaMaior}
+          alt={mostrandoMaior ? nome : ''}
+          aria-hidden={!mostrandoMaior}
           decoding="async"
           fetchPriority="high"
-          onLoad={() => setCarregada(original)}
-          onError={() => setFalhou(original)}
-          className={tamanho + (!mostrandoOriginal ? ' opacity-0' : '')}
+          onLoad={() => setCarregada(previaMaior)}
+          onError={() => setFalhou(previaMaior)}
+          className={tamanho + (!mostrandoMaior ? ' opacity-0' : '')}
         />
       )}
-      {!miniatura && !mostrandoOriginal && (
+      {!miniatura && !mostrandoMaior && (
         <span role="status" className="[grid-area:1/1] text-tinta-3">
           {falhou ? 'Não consegui carregar esta foto.' : 'Carregando foto…'}
         </span>
@@ -432,6 +439,8 @@ function Lente({
           <FotoDaLupa
             key={item.id}
             nome={item.nome}
+            largura={item.largura}
+            altura={item.altura}
             miniatura={item.miniatura}
             original={grandes[item.id] ?? null}
           />
