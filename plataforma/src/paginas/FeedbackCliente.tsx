@@ -73,17 +73,17 @@ export function FeedbackCliente({ clienteId, equipe }: { clienteId: string; equi
           {equipe
             ? dados.pendente
               ? `Esperando a nota de ${dados.pendente.competencia.slice(0, 7)}.`
-              : 'Nota do mês já respondida.'
+              : dados.respondidas.length > 0 ? 'Nenhuma pesquisa pendente.' : 'Nenhuma pesquisa aberta ainda.'
             : dados.pendente
               ? 'Como fomos este mês?'
-              : 'Obrigado pela sua nota.'}
+              : dados.respondidas.length > 0 ? 'Obrigado pela sua nota.' : 'Nenhuma pesquisa aberta ainda.'}
         </h2>
         <p className="mt-3 max-w-xl text-tinta-2">
           {equipe
-            ? 'A pesquisa sai todo mês para quem tem contrato ativo.'
+            ? 'Abra uma pesquisa pelo painel de Feedbacks para ela aparecer no portal deste cliente.'
             : dados.pendente
               ? 'Uma pergunta só, e some. A nota vai direto para quem cuida da sua conta.'
-              : 'Quando abrir o mês novo, a pergunta volta aqui.'}
+              : 'Quando a agência abrir uma nova pesquisa, ela aparece aqui.'}
         </p>
       </div>
 
@@ -167,7 +167,7 @@ export function FeedbackCliente({ clienteId, equipe }: { clienteId: string; equi
       <div className="mt-10">
         <Fita>{equipe ? 'As notas deste cliente' : 'O que você já respondeu'}</Fita>
         {dados.respondidas.length === 0 ? (
-          <Vazio titulo="Nenhuma nota ainda." explica="A primeira pergunta chega no fim do mês." />
+          <Vazio titulo="Nenhuma nota ainda." explica="As suas pesquisas respondidas ficam neste histórico." />
         ) : (
           <ul className="border-t border-linha-fraca">
             {dados.respondidas.map((r) => (
