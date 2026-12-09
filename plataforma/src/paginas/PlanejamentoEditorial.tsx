@@ -9,6 +9,12 @@ import type { CartaoEditorial, EntradaEditorial } from '../dados/editorial';
 const INICIAL: EntradaEditorial = { titulo: '', data_prevista: null, formato: 'Estático', etapa: 'rascunho', copy: '', legenda: '', notas: '' };
 const area = 'w-full rounded-[var(--raio-p)] border border-linha bg-superficie px-3 py-2 text-tinta';
 type Lote = ReturnType<typeof lerImportacaoEditorial>;
+const diaDaSemana = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', timeZone: 'UTC' });
+
+function rotuloDaData(data: string) {
+  const [, mes, dia] = data.split('-');
+  return dia + '/' + mes + ', ' + diaDaSemana.format(new Date(data + 'T12:00:00Z'));
+}
 
 export function PlanejamentoEditorial({ clienteId, nome }: { clienteId: string; nome: string }) {
   const [cartoes, setCartoes] = useState<CartaoEditorial[] | null>(null);
@@ -39,7 +45,27 @@ export function PlanejamentoEditorial({ clienteId, nome }: { clienteId: string; 
     setEditor((atual) => atual && { ...atual, v: { ...atual.v, [k]: value } });
   }
   const visiveis = (cartoes ?? []).filter((c) => !mes || c.data_prevista?.startsWith(mes));
+  const porDia = new Map<string, CartaoEditorial[]>();
+  const semData: CartaoEditorial[] = [];
+  const emEspera: CartaoEditorial[] = [];
+  for (const c of visiveis) {
+    if (c.data_prevista) {
+      const grupo = porDia.get(c.data_prevista) ?? [];
+      grupo.push(c);
+      porDia.set(c.data_prevista, grupo);
+    } else {
+      (c.etapa === 'pausado' ? emEspera : semData).push(c);
+    }
+  }
+  const dias = [...porDia.entries()].sort(([a], [b]) => a.localeCompare(b));
   const meses = [...new Set((cartoes ?? []).flatMap((c) => c.data_prevista ? [c.data_prevista.slice(0, 7)] : []))].sort();
+
+  const renderCartoes = (lista: CartaoEditorial[]) => <ul className="space-y-2">{lista.map((c) => <li key={c.id}>
+    <button type="button" disabled={ocupado} className="w-full break-words rounded-[var(--raio-p)] border border-linha bg-superficie p-3 text-left hover:bg-superficie-2" onClick={() => { setImportando(false); setEditor({ id: c.id, v: c }); }}>
+      <span className="block text-xs text-tinta-2">{c.formato} · {ETAPAS.find(([key]) => key === c.etapa)?.[1]}</span>
+      <span className="mt-1 block font-medium">{c.titulo}</span>
+    </button>
+  </li>)}</ul>;
 
   return <section className="mt-6" aria-label="Planejamento editorial">
     <div className="flex flex-wrap items-start justify-between gap-4">
@@ -96,20 +122,22 @@ export function PlanejamentoEditorial({ clienteId, nome }: { clienteId: string; 
     <div className="mt-5 max-w-xs"><Campo id="editorial-mes" rotulo="Filtrar por mês"><Escolha id="editorial-mes" value={mes} onChange={(e) => setMes(e.target.value)}>
       <option value="">Todos os meses</option>{meses.map((m) => <option key={m} value={m}>{m.slice(5)}/{m.slice(0, 4)}</option>)}
     </Escolha></Campo></div>
-    {cartoes === null && !erro ? <p className="mt-4">Carregando cartões…</p> : <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-      {ETAPAS.map(([etapa, label]) => {
-        const coluna = visiveis.filter((c) => c.etapa === etapa);
-        return <section aria-label={label} key={etapa} className="bloco min-w-0 p-3">
-          <h3 className="mb-3 font-bold">{label} <span className="text-tinta-3">({coluna.length})</span></h3>
-          {coluna.length === 0 && <p className="text-sm text-tinta-2">Nenhum cartão.</p>}
-          <ul className="space-y-2">{coluna.map((c) => <li key={c.id}>
-            <button type="button" disabled={ocupado} className="w-full break-words rounded-[var(--raio-p)] border border-linha bg-superficie p-3 text-left hover:bg-superficie-2" onClick={() => { setImportando(false); setEditor({ id: c.id, v: c }); }}>
-              <span className="block text-xs text-tinta-3">{c.data_prevista ? c.data_prevista.split('-').reverse().join('/') : 'Sem data'} · {c.formato}</span>
-              <span className="mt-1 block font-medium">{c.titulo}</span>
-            </button>
-          </li>)}</ul>
-        </section>;
-      })}
-    </div>}
+    {cartoes === null && !erro ? <p className="mt-4">Carregando cartões…</p> : <>
+      {dias.length === 0 && semData.length === 0 && !erro && <p className="mt-4 text-tinta-2">Nenhum conteúdo previsto neste período.</p>}
+      {(dias.length > 0 || semData.length > 0) && <div className="mt-4 grid min-w-0 gap-3 md:grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))]">
+        {dias.map(([dia, lista]) => <section aria-label={rotuloDaData(dia)} key={dia} className="bloco min-w-0 p-3">
+          <h3 className="mb-3 font-bold"><time dateTime={dia}>{rotuloDaData(dia)}</time></h3>
+          {renderCartoes(lista)}
+        </section>)}
+        {semData.length > 0 && <section aria-label="Sem data" className="bloco min-w-0 p-3">
+          <h3 className="mb-3 font-bold">Sem data</h3>
+          {renderCartoes(semData)}
+        </section>}
+      </div>}
+      {emEspera.length > 0 && <details className="bloco mt-4 p-3">
+        <summary className="cursor-pointer font-bold">Fora da programação ({emEspera.length})</summary>
+        <div className="mt-3 max-w-lg">{renderCartoes(emEspera)}</div>
+      </details>}
+    </>}
   </section>;
 }
