@@ -81,13 +81,14 @@ export async function salvarEditorial(clienteId: string, entrada: EntradaEditori
     if (id && !antigo) throw new Error('Não encontrei o cartão para editar.');
     const dado = antigo ? { ...antigo, ...v } : { ...v, id: crypto.randomUUID(), origem: crypto.randomUUID() };
     localStorage.setItem(prefixo + clienteId, JSON.stringify([...todos.filter((x) => x.id !== id), dado]));
-    return;
+    return dado;
   }
   const q = id
     ? sb.from('cartoes_editoriais').update(v).eq('cliente_id', clienteId).eq('id', id)
     : sb.from('cartoes_editoriais').insert({ ...v, cliente_id: clienteId });
-  const { data, error } = await q.select('id').single();
+  const { data, error } = await q.select(CAMPOS).single();
   if (error || !data) throw new Error('Não consegui salvar o cartão. Confira seu acesso e tente de novo.');
+  return data as unknown as CartaoEditorial;
 }
 
 export async function importarEditorial(clienteId: string, lote: Importado[]) {

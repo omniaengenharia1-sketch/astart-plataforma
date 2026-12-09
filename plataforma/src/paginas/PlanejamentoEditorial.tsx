@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { ReferenciasEditoriais } from '../componentes/ReferenciasEditoriais';
 import { Botao } from '../componentes/Botao';
 import { Campo, Entrada, Escolha } from '../componentes/Campo';
 import {
@@ -102,7 +103,12 @@ export function PlanejamentoEditorial({ clienteId, nome }: { clienteId: string; 
     </div>}
     {editor && <form className="bloco mt-5 grid max-w-4xl gap-4 p-5" onSubmit={(e) => {
       e.preventDefault();
-      void executar(async () => { await salvarEditorial(clienteId, editor.v, editor.id); setEditor(null); await carregar(); return 'Cartão salvo.'; });
+      void executar(async () => {
+        const salvo = await salvarEditorial(clienteId, editor.v, editor.id);
+        setEditor(editor.id ? null : { id: salvo.id, v: salvo });
+        await carregar();
+        return 'Cartão salvo.';
+      });
     }}>
       <h3 className="font-bold">{editor.id ? 'Editar cartão' : 'Novo cartão'}</h3>
       <Campo id="editorial-titulo" rotulo="Título"><Entrada id="editorial-titulo" required maxLength={240} value={editor.v.titulo} onChange={(e) => campo('titulo', e.target.value)} /></Campo>
@@ -114,6 +120,7 @@ export function PlanejamentoEditorial({ clienteId, nome }: { clienteId: string; 
       <Campo id="editorial-copy" rotulo="Copy da arte, slides ou roteiro"><textarea id="editorial-copy" className={area} rows={7} maxLength={18000} value={editor.v.copy} onChange={(e) => campo('copy', e.target.value)} /></Campo>
       <Campo id="editorial-legenda" rotulo="Legenda e hashtags"><textarea id="editorial-legenda" className={area} rows={7} maxLength={12000} value={editor.v.legenda} onChange={(e) => campo('legenda', e.target.value)} /></Campo>
       <Campo id="editorial-notas" rotulo="Observações, referências e links de arquivos"><textarea id="editorial-notas" className={area} rows={4} maxLength={10000} value={editor.v.notas} onChange={(e) => campo('notas', e.target.value)} /></Campo>
+      <ReferenciasEditoriais key={clienteId + '/' + (editor.id ?? 'novo')} cliente={clienteId} cartao={editor.id} desativado={ocupado} />
       <div className="flex flex-wrap gap-2">
         <Botao type="submit" variante="primario" disabled={ocupado}>Salvar cartão</Botao>
         <Botao type="button" disabled={ocupado} onClick={() => setEditor(null)}>Fechar cartão</Botao>
