@@ -16,6 +16,7 @@ import { useSessao } from '../sessao';
 import { haQuanto, reais } from '../formato';
 import { MODULO, PAPEL_CLIENTE, TIPO_ITEM } from '../rotulos';
 import { Ambientes } from './Ambientes';
+import { PlanejamentoEditorial } from './PlanejamentoEditorial';
 import { Calendario } from './Calendario';
 import { Campanhas } from './Campanhas';
 import { ContaDoCliente } from './ContaDoCliente';
@@ -56,6 +57,8 @@ export function FichaCliente() {
   const { sessao } = useSessao();
   const admin = souAdmin(sessao);
   const dinheiro = veDinheiro(sessao);
+  const podePlanejar = sessao.tipo === 'equipe' && sessao.perfil.ativo
+    && ['admin', 'operacao'].includes(sessao.perfil.papel);
 
   const carregar = useCallback(async () => {
     setErro(null);
@@ -269,6 +272,12 @@ export function FichaCliente() {
         >
           Visão geral
         </NavLink>
+        {podePlanejar && (
+          <NavLink to={`/clientes/${clienteId}/planejamento`} className={({ isActive }) =>
+            'shrink-0 px-2.5 py-1.5 text-[13.5px] font-medium ' +
+            (isActive ? 'bg-tinta text-papel' : 'text-tinta-3 hover:bg-superficie-2 hover:text-tinta')
+          }>Planejamento</NavLink>
+        )}
         {ficha.modulos
           .filter((m) => m !== 'financeiro' || dinheiro)
           .map((m) => (
@@ -285,7 +294,9 @@ export function FichaCliente() {
         ))}
       </nav>
 
-      {aba === 'entregaveis' || aba === 'marcos' ? (
+      {aba === 'planejamento' && podePlanejar ? (
+        <PlanejamentoEditorial key={clienteId} clienteId={clienteId} nome={ficha.cliente.nome} />
+      ) : aba === 'entregaveis' || aba === 'marcos' ? (
         <Projeto clienteId={clienteId} equipe />
       ) : aba === 'calendario' || aba === 'publicacao' ? (
         <Calendario clienteId={clienteId} equipe />
