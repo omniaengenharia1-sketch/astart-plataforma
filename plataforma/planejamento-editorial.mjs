@@ -71,6 +71,46 @@ try {
   await alterado.waitFor();
   assert.match(await alterado.textContent(), /Em revisão/);
   assert.equal(await p.getByRole('button', { name: primeiro.titulo, exact: false }).count(), 1);
+  if (!arquivo || process.env.EDITORIAL_IMAGEM_REFERENCIA) {
+    const imagem = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aJ0sAAAAASUVORK5CYII=', 'base64');
+    await alterado.click();
+    const anexos = p.getByRole('region', { name: 'Anexos de referência' });
+    const escolher = anexos.getByLabel('Escolher arquivo de referência');
+    const anexar = anexos.getByRole('button', { name: 'Anexar arquivo' });
+    const arquivoExemplo = 'referencia-de-arte.png';
+    await escolher.setInputFiles({ name: 'invalido.html', mimeType: 'text/html', buffer: Buffer.from('<p>teste</p>') });
+    await anexar.click();
+    await anexos.getByRole('alert').getByText(/Escolha uma imagem/).waitFor();
+    await escolher.setInputFiles({ name: arquivoExemplo, mimeType: 'image/png', buffer: imagem });
+    await anexar.click();
+    await anexos.getByRole('button', { name: 'Baixar ' + arquivoExemplo }).waitFor();
+    await p.reload();
+    await alterado.click();
+    const baixar = anexos.getByRole('button', { name: 'Baixar ' + arquivoExemplo });
+    await baixar.waitFor();
+    const baixado = p.waitForEvent('download');
+    await baixar.click();
+    const download = await baixado;
+    assert.equal(download.suggestedFilename(), arquivoExemplo);
+    assert.deepEqual(await readFile(await download.path()), imagem);
+    if (process.env.EDITORIAL_IMAGEM_REFERENCIA) {
+      await p.setViewportSize({ width: 1360, height: 1000 });
+      await anexos.screenshot({ path: process.env.EDITORIAL_IMAGEM_REFERENCIA, animations: 'disabled' });
+    }
+    await anexos.getByRole('button', { name: 'Remover ' + arquivoExemplo }).click();
+    await anexos.getByRole('button', { name: 'Cancelar' }).click();
+    assert.equal(await baixar.count(), 1);
+    await anexos.getByRole('button', { name: 'Remover ' + arquivoExemplo }).click();
+    await anexos.getByRole('button', { name: 'Confirmar remoção' }).click();
+    await anexos.getByText('Nenhum arquivo anexado.').waitFor();
+    await p.getByRole('button', { name: 'Novo cartão' }).click();
+    await anexos.getByText(/Salve o cartão/).waitFor();
+    await p.getByLabel('Título', { exact: true }).fill('Cartão criado no teste');
+    await p.getByRole('button', { name: 'Salvar cartão' }).click();
+    await escolher.waitFor({ state: 'attached' });
+    await anexos.getByText('Nenhum arquivo anexado.').waitFor();
+    await p.getByRole('button', { name: 'Fechar cartão' }).click();
+  }
   await p.getByRole('link', { name: 'Calendário', exact: true }).click();
   assert.equal(await p.getByText(primeiro.titulo, { exact: true }).count(), 0, 'planejamento não alimenta a fila de publicação');
   await p.getByRole('button', { name: /sair$/i }).click();
