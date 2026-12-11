@@ -45,7 +45,7 @@ ROTEIROS=(
   barreira versao enderecos limite-video
   telas olhar tema link senha midia compositor projeto
   cadastro contrato cobranca lancamento arquivos
-  calendario agenda google acessos galeria tarefas comercial
+  calendario editar-programada agenda google acessos galeria tarefas comercial
   tipografia safari acessibilidade contraste
 )
 

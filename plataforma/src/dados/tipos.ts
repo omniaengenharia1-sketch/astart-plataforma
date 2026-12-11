@@ -486,6 +486,7 @@ export interface PublicacaoNova {
 }
 
 export interface Publicacao extends PublicacaoNova {
+  fusoHorario?: string;
   id: string;
   quando: string | null;
   status: StatusPublicacao;

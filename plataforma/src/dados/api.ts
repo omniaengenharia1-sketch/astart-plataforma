@@ -775,6 +775,23 @@ export async function cancelarPublicacao(id: string): Promise<{ parados: number 
   return data as { parados: number };
 }
 
+/** Salva texto e data de um agendamento em uma única operação. */
+export async function editarPublicacaoAgendada(
+  id: string, p: Pick<Publicacao, 'titulo' | 'legenda' | 'hashtags' | 'noComentario'>,
+  quandoLocal: string | null,
+): Promise<void> {
+  if (!sb) {
+    const { editarPublicacaoAgendadaExemplo } = await import('./mock');
+    editarPublicacaoAgendadaExemplo(id, p, quandoLocal);
+    return;
+  }
+  const { error } = await sb.rpc('editar_publicacao_agendada', {
+    p_post: id, p_titulo: p.titulo, p_legenda: p.legenda, p_hashtags: p.hashtags,
+    p_no_comentario: p.noComentario, p_quando_local: quandoLocal,
+  });
+  if (error) throw new FalhaDados(error.message);
+}
+
 export async function publicacao(id: string): Promise<Publicacao | null> {
   if (!sb) return publicacaoExemplo(id);
   const { data, error } = await sb.rpc('publicacao', { p_post: id });
