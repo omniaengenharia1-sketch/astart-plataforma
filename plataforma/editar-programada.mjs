@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import { abrirNavegador } from './navegador.mjs';
+const browser = await abrirNavegador();
+try {
+  const p = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' });
+  await p.goto('http://localhost:4178');
+  await p.locator('input[type=email]').fill('raquel@astartstudio.com.br');
+  await p.locator('input[type=password]').fill('x');
+  await p.locator('button[type=submit]').click();
+  await p.getByRole('link', { name: 'Clientes', exact: true }).waitFor();
+  await p.goto('http://localhost:4178/fila');
+  const item = p.locator('li.bloco').filter({ hasText: 'Antes e depois do projeto' });
+  await item.getByRole('button', { name: 'Editar publicação' }).click();
+  assert.equal(await item.getByLabel('Legenda').inputValue(), 'Dois meses entre a primeira e a última foto.');
+  const antes = await item.getByLabel('Data e hora de publicação').inputValue();
+  await item.getByLabel('Nome interno').fill('Produto em detalhe');
+  await item.getByLabel('Legenda').fill('Nova legenda de teste');
+  await item.getByLabel('Hashtags', { exact: true }).fill('#teste');
+  await item.getByLabel('Data e hora de publicação').fill(antes.slice(0, 10) + 'T20:30');
+  await item.getByRole('button', { name: 'Salvar alterações' }).click();
+  await p.getByRole('status').filter({ hasText: 'continua programada' }).waitFor();
+  const revisado = p.locator('li.bloco').filter({ hasText: 'Produto em detalhe' });
+  await revisado.getByRole('button', { name: 'Editar publicação' }).click();
+  assert.equal(await revisado.getByLabel('Legenda').inputValue(), 'Nova legenda de teste');
+  assert.equal(await revisado.getByLabel('Hashtags', { exact: true }).inputValue(), '#teste');
+  assert.equal(await revisado.getByLabel('Data e hora de publicação').inputValue(), antes.slice(0, 10) + 'T20:30');
+  await revisado.getByLabel('Legenda').fill('Não salvar isto');
+  await revisado.getByRole('button', { name: 'Descartar alterações' }).click();
+  await revisado.getByRole('button', { name: 'Editar publicação' }).click();
+  assert.equal(await revisado.getByLabel('Legenda').inputValue(), 'Nova legenda de teste');
+  const publicado = p.locator('li.bloco').filter({ hasText: 'Dica rápida de copy' });
+  await publicado.waitFor();
+  assert.equal(await publicado.getByRole('button', { name: 'Editar publicação' }).count(), 0);
+  if (process.env.PREVIA) await revisado.screenshot({ path: process.env.PREVIA });
+  await p.goto('http://localhost:4178/clientes/exemplo-mor/calendario');
+  await p.getByRole('button', { name: /Antes e depois do projeto/ }).click();
+  await p.getByRole('button', { name: 'Editar publicação' }).click();
+  await p.getByLabel('Legenda').waitFor();
+  console.log('OK: edição, nova leitura, horário, descarte e proteção de post publicado');
+} finally {
+  await browser.close();
+}

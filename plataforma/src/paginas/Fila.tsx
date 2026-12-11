@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bloco, Fita, Marca } from '../componentes/Bloco';
+import { EditarPublicacaoAgendada } from '../componentes/EditarPublicacaoAgendada';
 import { Botao } from '../componentes/Botao';
 import { Carregando, Falhou, Vazio } from '../componentes/Estado';
 import { filaPublicacao } from '../dados/api';
@@ -15,7 +16,7 @@ function hora(iso: string | null): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
-function Peca({ p }: { p: PecaNaFila }) {
+function Peca({ p, aoMudar }: { p: PecaNaFila; aoMudar: () => void }) {
   const falhou = p.status === 'falhou';
   return (
     <li className={'bloco p-4 ' + (falhou ? 'brilho-p border-l-2 border-l-pink' : '')}>
@@ -63,6 +64,7 @@ function Peca({ p }: { p: PecaNaFila }) {
           ))}
         </ul>
       )}
+      {p.status === 'agendado' && <EditarPublicacaoAgendada id={p.id} aoSalvar={aoMudar} />}
     </li>
   );
 }
@@ -132,7 +134,7 @@ export function Fila() {
             ) : (
               <ul className="mt-3 flex flex-col gap-3">
                 {[...falhas, ...saindo].map((p) => (
-                  <Peca key={p.id} p={p} />
+                  <Peca key={p.id} p={p} aoMudar={() => void carregar()} />
                 ))}
               </ul>
             )}
@@ -145,7 +147,7 @@ export function Fila() {
             ) : (
               <ul className="mt-3 flex flex-col gap-3">
                 {[...proximas, ...noAr].map((p) => (
-                  <Peca key={p.id} p={p} />
+                  <Peca key={p.id} p={p} aoMudar={() => void carregar()} />
                 ))}
               </ul>
             )}

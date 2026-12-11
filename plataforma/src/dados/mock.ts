@@ -879,7 +879,7 @@ const PECAS: PecaExemplo[] = [
     statusPublicacao: 'falhou', contas: ['@choppdobarbudo'] },
   { id: 'pc9', clienteId: 'exemplo-mor', itemId: 'i13', titulo: 'Antes e depois do projeto',
     tipo: 'carrossel', legenda: 'Dois meses entre a primeira e a última foto.',
-    dia: hoje, hora: '19:00', statusPublicacao: 'agendado', contas: ['@mormarcas'] },
+    dia: emDias(1), hora: '19:00', statusPublicacao: 'agendado', contas: ['@mormarcas'] },
   { id: 'pc10', clienteId: 'exemplo-pub', itemId: 'i14', titulo: 'Bastidores da reunião',
     tipo: 'story', legenda: '', dia: hoje, hora: '09:00',
     statusPublicacao: 'publicando', contas: ['@publika.ai'] },
@@ -1041,7 +1041,41 @@ export function atualizarPublicacaoExemplo(id: string, p: Partial<PublicacaoNova
 }
 
 export function publicacaoExemplo(id: string): Publicacao | null {
-  return PUBLICACOES.get(id) ?? null;
+  const atual = PUBLICACOES.get(id);
+  if (atual) return atual;
+  const p = PECAS.find((x) => x.id === id);
+  if (!p) return null;
+  return {
+    id, clienteId: p.clienteId, titulo: p.titulo, tipo: p.tipo, legenda: p.legenda,
+    hashtags: '', noComentario: false, contas: p.contas, midias: [], erro: null,
+    quando: new Date(`${p.dia}T${p.hora}:00-03:00`).toISOString(), status: p.statusPublicacao,
+    fusoHorario: 'America/Sao_Paulo',
+  };
+}
+
+/** As datas e horas dos clientes de exemplo estão todas no fuso de São Paulo. */
+export function editarPublicacaoAgendadaExemplo(
+  id: string, campos: Pick<Publicacao, 'titulo' | 'legenda' | 'hashtags' | 'noComentario'>,
+  quandoLocal: string | null,
+): void {
+  const atual = publicacaoExemplo(id);
+  if (!atual || atual.status !== 'agendado' || !atual.quando) {
+    throw new Error('Esta publicação não está mais programada.');
+  }
+  if (Date.parse(atual.quando) <= Date.now()) throw new Error('O horário programado já chegou.');
+  const quando = quandoLocal ? new Date(`${quandoLocal}:00-03:00`) : new Date(atual.quando);
+  if (!Number.isFinite(quando.getTime()) || quando.getTime() <= Date.now()) {
+    throw new Error('Escolha uma data e hora futuras.');
+  }
+  const titulo = campos.titulo.trim();
+  if (!titulo) throw new Error('Preencha o nome da publicação.');
+  PUBLICACOES.set(id, { ...atual, ...campos, titulo, quando: quando.toISOString() });
+  const peca = PECAS.find((x) => x.id === id);
+  if (peca) {
+    peca.titulo = titulo;
+    peca.legenda = campos.legenda;
+    if (quandoLocal) [peca.dia, peca.hora] = [quandoLocal.slice(0, 10), quandoLocal.slice(11, 16)];
+  }
 }
 
 /**

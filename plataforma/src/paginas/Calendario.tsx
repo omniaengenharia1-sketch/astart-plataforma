@@ -8,6 +8,7 @@ import {
   enviarParaAprovacao, FalhaDaMeta, salvarContaSocial,
 } from '../dados/api';
 import { diaMes, plural } from '../formato';
+import { EditarPublicacaoAgendada } from '../componentes/EditarPublicacaoAgendada';
 import { Compositor } from '../componentes/Compositor';
 import { MidiaDaPecaPainel } from '../componentes/MidiaDaPeca';
 import { PainelSaudeDoToken } from '../componentes/SaudeDoTokenMeta';
@@ -270,6 +271,7 @@ function selo(p: PecaNoMes, equipe: boolean): { texto: string; forte: boolean } 
   // Saiu numa conta e falhou na outra: pede olho, e por isso vem forte. Antes
   // este caso nao existia na lista e a peca aparecia como "rascunho".
   if (p.statusPublicacao === 'publicado_parcial') return { texto: 'parcial', forte: true };
+  if (p.statusPublicacao === 'agendado') return { texto: 'programada', forte: false };
   if (p.statusPublicacao === 'falhou') return { texto: 'falhou', forte: true };
   if (p.statusPublicacao === 'publicando') return { texto: 'saindo', forte: false };
   if (p.estadoAprovacao === 'com_ajustes') return { texto: 'ajuste', forte: true };
@@ -326,6 +328,9 @@ function Chip({
         </div>
       )}
 
+      {aberta && equipe && p.statusPublicacao === 'agendado' && (
+        <EditarPublicacaoAgendada id={p.id} aoSalvar={aoMudar ?? (() => {})} />
+      )}
       {aberta && clienteId && (
         <MidiaDaPecaPainel
           peca={p}
@@ -633,7 +638,7 @@ export function Calendario({ clienteId, equipe }: { clienteId: string; equipe: b
       */}
       <div className="mt-6">
         {equipe && dados.pecas.length > 0 && (
-          <Fita>Peça por peça — toque para abrir o arquivo</Fita>
+          <Fita>Peça por peça — toque para abrir</Fita>
         )}
         {dados.pecas.length === 0 ? (
           <Vazio
