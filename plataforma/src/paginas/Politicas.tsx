@@ -126,12 +126,34 @@ export function Privacidade() {
         pessoa, e não usa os dados das contas para treinar modelo nenhum.
       </p>
 
+      <T>Google Drive nas galerias</T>
+      <p>
+        Quando a conexão com o Drive estiver ativa, a direção da Astart pode autorizar uma pasta
+        privada da agência para armazenar os arquivos originais das galerias. A plataforma solicita
+        acesso limitado aos arquivos e à pasta autorizados para essa integração, sem acessar o
+        restante do Drive. A conta Google é usada pela direção, não pelos clientes que recebem as
+        fotos.
+      </p>
+      <p>
+        O servidor confere o e-mail da conta autorizada e guarda uma credencial criptografada
+        para manter a conexão. Usa a autorização para organizar, enviar e recuperar as fotos da
+        galeria. Os originais ficam no Google Drive; as prévias e os dados da galeria ficam no
+        Supabase. O cliente vê e baixa os arquivos pelo link autorizado ou pelo portal da Astart,
+        sem receber um link público do Drive nem a credencial Google.
+      </p>
+      <p>
+        Os dados do Google são usados apenas para conectar e operar o armazenamento das galerias.
+        Não são usados para publicidade, vendidos nem usados para treinar modelos de IA. A direção
+        pode revogar o acesso na conta Google. Revogar a conexão não apaga os arquivos já salvos;
+        pedidos de exclusão podem ser enviados ao contato desta página.
+      </p>
+
       <T>Com quem compartilhamos</T>
       <p>
         <strong>Supabase</strong> (banco de dados, autenticação, armazenamento de arquivos e
         execução das funções) e <strong>Cloudflare</strong> (entrega do site). As plataformas de
         rede social — <strong>Meta</strong> (Instagram e Facebook) — recebem o conteúdo que você
-        agenda, porque é o que publicar significa.
+        agenda, porque é o que publicar significa. Quando a conexão das galerias está ativa, o Google Drive recebe os arquivos originais destinados à pasta autorizada.
       </p>
       <p>
         Não vendemos dado nenhum, não usamos para publicidade, e não compartilhamos com mais

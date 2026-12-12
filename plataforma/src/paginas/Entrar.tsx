@@ -149,8 +149,13 @@ export function Entrar() {
 
         <div className="mt-8 border-t border-linha-fraca pt-5">
           <p className="text-[12.5px] text-tinta-3">
-            Primeiro acesso? Abra o link do convite para criar sua senha.
+            A plataforma da Astart Studio reúne as entregas de fotos, a aprovação de conteúdo e o acompanhamento dos projetos da agência. O acesso de equipe e clientes é por convite.
           </p>
+
+          <nav aria-label="Informações da plataforma" className="mt-3 flex flex-wrap gap-3 text-[12.5px] text-tinta-3">
+            <a className="risca hover:text-pink-texto" href="/privacidade">Política de privacidade</a>
+            <a className="risca hover:text-pink-texto" href="/termos">Termos de uso</a>
+          </nav>
 
           {!ligado && (
             <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
