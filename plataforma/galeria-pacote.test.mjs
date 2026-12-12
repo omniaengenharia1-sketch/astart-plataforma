@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { unzipSync } from 'fflate';
-import { validarPacote, gravarPacote, excedeZip } from './src/dados/galeria-pacote.ts';
+import { validarPacote, gravarPacote, excedeZip, cabeZipEmMemoria, pacoteEmMemoria, LIMITE_ZIP_MEMORIA } from './src/dados/galeria-pacote.ts';
 
 const fotos = [
   {id:'buffet-1',nome:'Buffet café.jpg',bytes:5,url:'https://test.invalid/a'},
@@ -60,4 +60,18 @@ test('nomes repetidos são preservados sem sobrescrever outro item', async () =>
   const a=fotos.map(f=>({...f,nome:'Foto.jpg'}));
   await gravarPacote(a,d,()=>{},fetchOk);
   assert.deepEqual(Object.keys(unzipSync(d.publicado)),['Foto.jpg','Foto (2).jpg','Foto (3).jpg']);
+});
+
+
+test('fallback gera ZIP completo sem seletor de disco e não aceita lotes grandes', async () => {
+  const inventario = validarPacote(fotos, ids);
+  assert.equal(cabeZipEmMemoria(inventario), true);
+  assert.equal(cabeZipEmMemoria([{...inventario[0], bytes:LIMITE_ZIP_MEMORIA}]), false);
+  assert.equal(cabeZipEmMemoria([{...inventario[0], bytes:null}]), false);
+  const blob = await pacoteEmMemoria(inventario, () => {}, fetchOk);
+  assert.equal(blob.type, 'application/zip');
+  const arquivos = unzipSync(new Uint8Array(await blob.arrayBuffer()));
+  assert.deepEqual(Object.keys(arquivos), fotos.map(f=>f.nome));
+  for (const [i,f] of fotos.entries()) assert.equal(Buffer.from(arquivos[f.nome]).toString(), conteudos[i]);
+  await assert.rejects(pacoteEmMemoria(inventario, () => {}, async () => new Response('x')), /tamanho|incompleto/i);
 });

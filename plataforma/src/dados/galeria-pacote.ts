@@ -99,3 +99,32 @@ export async function gravarPacote(
   }
   aoProgredir(arquivos.length, arquivos.length);
 }
+
+/** Fallback para Safari, mobile e Chrome quando o seletor de arquivos é bloqueado. */
+export const LIMITE_ZIP_MEMORIA = 64 * 1024 * 1024;
+
+export function cabeZipEmMemoria(arquivos: OriginalDisponivel[]) {
+  return arquivos.length < 65535 && arquivos.every(a => a.bytes !== null && Number.isSafeInteger(a.bytes) && a.bytes >= 0)
+    && arquivos.reduce((n, a) => n + (a.bytes ?? 0) + 2048, 0) <= LIMITE_ZIP_MEMORIA;
+}
+
+export async function pacoteEmMemoria(
+  arquivos: OriginalDisponivel[],
+  progresso: (feitos: number, total: number) => void,
+  buscar: typeof fetch = fetch,
+): Promise<Blob> {
+  if (!cabeZipEmMemoria(arquivos)) throw new Error('Este lote é grande demais para baixar num ZIP neste navegador.');
+  const partes: Uint8Array<ArrayBuffer>[] = [];
+  let total = 0;
+  await gravarPacote(arquivos, {
+    async write(chunk) {
+      if (!(chunk instanceof Uint8Array)) throw new Error('Parte do ZIP inválida.');
+      total += chunk.byteLength;
+      if (total > LIMITE_ZIP_MEMORIA) throw new Error('O ZIP ultrapassou o limite deste navegador.');
+      partes.push(new Uint8Array(chunk));
+    },
+    async close() { /* Blob só é criado quando a validação termina. */ },
+    async abort() { partes.length = 0; },
+  }, progresso, buscar);
+  return new Blob(partes, { type: 'application/zip' });
+}

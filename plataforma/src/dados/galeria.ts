@@ -6,7 +6,7 @@
 // 1,2 GB passando pelo corpo de uma Edge Function é a forma mais cara e mais
 // frágil de mover um arquivo.
 // =============================================================================
-import { excedeZip, gravarPacote, validarPacote } from './galeria-pacote';
+import { cabeZipEmMemoria, excedeZip, gravarPacote, pacoteEmMemoria, validarPacote } from './galeria-pacote';
 import { ligado, sb } from './supabase';
 import { derivadasDe, ehVideo } from './derivadas';
 import { previaFotoDrive } from './galeria-previa-drive';
@@ -271,8 +271,8 @@ export async function baixarItem(token: string, item: string, nome: string): Pro
  *
  * Quando o navegador tem `showSaveFilePicker` (Chrome e Edge no computador),
  * o zip é escrito DIRETO no disco, arquivo a arquivo, sem nunca existir
- * inteiro na memória. Sem essa API, ou se o lote não cabe em ZIP32,
- * solicita um arquivo de cada vez ao navegador.
+ * inteiro na memória. Quando o seletor falha ou não existe, entregamos ZIP
+ * em memória apenas para lotes pequenos; lotes grandes seguem um a um.
  *
  * O zip é "store", sem compressão: foto e vídeo já estão comprimidos, e
  * tentar comprimir de novo só gasta processador para ganhar 1%.
@@ -290,32 +290,49 @@ export async function baixarTudo(
     'showSaveFilePicker' in window &&
     window.isSecureContext && inventario.length < 65535 && tamanhoEstimado < 0xffffffff;
 
-  if (!podeStream) {
-    const arquivos = validarPacote(await urlsDaFonte(fonte), itensEsperados);
-    for (const [i, a] of arquivos.entries()) {
-      baixarArquivo(a.url, a.nome);
-      aoProgredir(i + 1, arquivos.length);
-      // Sem respiro o navegador descarta os downloads seguintes.
-      await new Promise((r) => setTimeout(r, 400));
+  let destino: FileSystemFileHandle | null = null;
+  if (podeStream) {
+    const navegador = window as unknown as {
+      showSaveFilePicker: (o: unknown) => Promise<FileSystemFileHandle>;
+    };
+    try {
+      destino = await navegador.showSaveFilePicker({
+        suggestedName: `${nomeDoZip}.zip`,
+        types: [{ description: 'Arquivo zip', accept: { 'application/zip': ['.zip'] } }],
+      });
+    } catch (x) {
+      // Cancelar é uma escolha. Um seletor bloqueado não deve bloquear a entrega.
+      if (!(x instanceof DOMException && ['SecurityError', 'NotAllowedError', 'InvalidStateError'].includes(x.name))) {
+        throw x;
+      }
     }
-    return 'um-a-um';
   }
 
-  const escolher = (
-    window as unknown as {
-      showSaveFilePicker: (o: unknown) => Promise<FileSystemFileHandle>;
-    }
-  ).showSaveFilePicker;
-  const destino = await escolher({
-    suggestedName: `${nomeDoZip}.zip`,
-    types: [{ description: 'Arquivo zip', accept: { 'application/zip': ['.zip'] } }],
-  });
   const arquivos = validarPacote(await urlsDaFonte(fonte), itensEsperados);
-  if (excedeZip(arquivos)) throw new FalhaEnvio('Essa galeria é grande demais para um ZIP. Baixe as fotos individualmente.');
-  const saida = await destino.createWritable();
+  if (destino) {
+    if (excedeZip(arquivos)) throw new FalhaEnvio('Essa galeria é grande demais para um ZIP. Baixe as fotos individualmente.');
+    await gravarPacote(arquivos, await destino.createWritable(), aoProgredir);
+    return 'zip';
+  }
 
-  await gravarPacote(arquivos, saida, aoProgredir);
-  return 'zip';
+  if (cabeZipEmMemoria(arquivos)) {
+    const zip = await pacoteEmMemoria(arquivos, aoProgredir);
+    const url = URL.createObjectURL(zip);
+    try {
+      baixarArquivo(url, `${nomeDoZip}.zip`);
+    } finally {
+      setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    }
+    return 'zip';
+  }
+
+  for (const [i, a] of arquivos.entries()) {
+    baixarArquivo(a.url, a.nome);
+    aoProgredir(i + 1, arquivos.length);
+    // Sem respiro o navegador descarta os downloads seguintes.
+    await new Promise((r) => setTimeout(r, 400));
+  }
+  return 'um-a-um';
 }
 
 export const temSupabase = ligado;
