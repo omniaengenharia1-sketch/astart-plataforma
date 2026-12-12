@@ -463,6 +463,9 @@ export function Ajustes() {
   if (!dados) return <Carregando oQue="a equipe" />;
 
   const ativos = dados.pessoas.filter((p) => p.ativo);
+  const buscaDrive = new URLSearchParams(window.location.search);
+  const mostrarConexaoDrive = import.meta.env.VITE_GALERIA_DRIVE_OAUTH === '1' ||
+    buscaDrive.get('configurar-drive') === '1' || buscaDrive.get('conectar-drive') === 'retorno';
 
   return (
     <div className="px-5 pb-16 sm:px-8 lg:px-12">
@@ -485,7 +488,7 @@ export function Ajustes() {
         <Bloco rotulo="Direção" destaque={String(ativos.filter((p) => p.papel === 'admin').length)} />
       </div>
 
-      {dados.souAdmin && import.meta.env.VITE_GALERIA_DRIVE_OAUTH === '1' && <ConexaoDrive />}
+      {dados.souAdmin && mostrarConexaoDrive && <ConexaoDrive />}
 
       {abrindo && dados.souAdmin && (
         <div className="bloco mt-7 p-4 sm:p-5">
