@@ -16,7 +16,10 @@ export type MediaGrant = {
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const encoder=new TextEncoder();
 const decoder=new TextDecoder('utf-8',{fatal:true});
-const MAX_SECONDS=15*60;
+// O download pode ser iniciado depois do começo de um ZIP grande.
+// Cada arquivo revalida a sessão/link e a opção de baixar no banco.
+export const SEGUNDOS_DRIVE_PREVIA=15*60;
+export const SEGUNDOS_DRIVE_DOWNLOAD=6*60*60;
 const b64=(a:Uint8Array)=>btoa(String.fromCharCode(...a)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
 const from64=(s:string)=>{
   if(!/^[A-Za-z0-9_-]+$/.test(s)) throw new Error('codificação inválida');
@@ -30,7 +33,7 @@ function valid(g:unknown,now:number):g is MediaGrant {
   return ['galeria','item','autorizacao'].every(c=>{
     const v=x[c as 'galeria'|'item'|'autorizacao'];return typeof v==='string'&&UUID.test(v);
   })&&['ver','baixar'].includes(x.permissao??'')&&['link','sessao'].includes(x.vinculo??'')&&
-    Number.isSafeInteger(x.exp)&&x.exp!>now&&x.exp!<=now+MAX_SECONDS;
+    Number.isSafeInteger(x.exp)&&x.exp!>now&&x.exp!<=now+(x.permissao==='baixar'?SEGUNDOS_DRIVE_DOWNLOAD:SEGUNDOS_DRIVE_PREVIA);
 }
 
 export async function mediaGrants(secret:Uint8Array<ArrayBuffer>){
