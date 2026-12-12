@@ -1908,16 +1908,24 @@ export function mesAtualNps(): string {
   return `${parte('year')}-${parte('month')}`;
 }
 
+export type AcessoNps = 'pronto' | 'sem-acesso' | 'indisponivel';
+
+export async function acessoNpsDoCliente(clienteId: string): Promise<AcessoNps> {
+  const ficha = await fichaCliente(clienteId);
+  if (!ficha.cliente.ativo || !ficha.modulos.includes('nps')) return 'indisponivel';
+  return ficha.contatos.some((contato) => contato.ativo) ? 'pronto' : 'sem-acesso';
+}
+
 export async function abrirPesquisaNps(clienteId: string, mes: string): Promise<void> {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes) || mes > mesAtualNps() || mes.startsWith('0000-')) {
     throw new FalhaDados('Escolha o mês atual ou um mês anterior.');
   }
-  const ficha = await fichaCliente(clienteId);
-  if (!ficha.cliente.ativo || !ficha.modulos.includes('nps')) {
+  const acesso = await acessoNpsDoCliente(clienteId);
+  if (acesso === 'indisponivel') {
     throw new FalhaDados('O feedback não está disponível no portal deste cliente.');
   }
-  if (!ficha.contatos.some((contato) => contato.ativo)) {
-    throw new FalhaDados('Este cliente ainda não tem um contato ativo no portal. Confira os acessos na ficha do cliente.');
+  if (acesso === 'sem-acesso') {
+    throw new FalhaDados('O acesso ao portal mudou. Confira “Dar acesso” na ficha do cliente.');
   }
   const competencia = `${mes}-01`;
   if (!sb) return abrirPesquisaNpsExemplo(clienteId, competencia);
