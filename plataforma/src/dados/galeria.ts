@@ -6,9 +6,11 @@
 // 1,2 GB passando pelo corpo de uma Edge Function é a forma mais cara e mais
 // frágil de mover um arquivo.
 // =============================================================================
-import { Zip, ZipPassThrough } from 'fflate';
+import { excedeZip, gravarPacote, validarPacote } from './galeria-pacote';
 import { ligado, sb } from './supabase';
 import { derivadasDe, ehVideo } from './derivadas';
+import { previaFotoDrive } from './galeria-previa-drive';
+import { chamarDriveItens } from './galeria-drive';
 import { paraBaixar, type TransformacaoLupa } from './imagem';
 import { registrarItemExemplo } from './mock';
 import type { Album, EnvioEmCurso, ItemGaleria } from './tipos';
@@ -50,6 +52,25 @@ export async function subirItem(
   aoProgredir(0.02);
   const derivadas = await derivadasDe(arquivo);
   aoProgredir(0.08);
+
+  if (tipo === 'foto') {
+    const { drive } = await chamarDriveItens<{ drive: boolean }>('destino', galeriaId);
+    if (drive) {
+      if (arquivo.size > 30 * 1024 * 1024) throw new FalhaEnvio('Envie uma foto de até 30 MB.');
+      if (!derivadas) throw new FalhaEnvio('Não consegui preparar a miniatura desta foto.');
+      const dados = new FormData();
+      dados.append('original', arquivo);
+      dados.append('mini', derivadas.miniatura);
+      dados.append('previa', await previaFotoDrive(arquivo));
+      dados.append('largura', String(derivadas.largura));
+      dados.append('altura', String(derivadas.altura));
+      aoProgredir(0.15);
+      const { id } = await chamarDriveItens<{ id: string }>('subir', galeriaId, dados);
+      if (!id) throw new FalhaEnvio('Não consegui confirmar a foto no Drive.');
+      aoProgredir(1);
+      return id;
+    }
+  }
 
   const { error: erroArquivo } = await sb.storage.from(BALDE).upload(caminho, arquivo, {
     contentType: arquivo.type || 'application/octet-stream',
@@ -160,13 +181,13 @@ export async function verItem(fonte: FonteAlbum, item: string, transform: Transf
   }
 
   if (fonte.tipo === 'token') {
-    const r = await chamarFuncao<{ url: string | null }>({
+    const r = await chamarFuncao<{ url: string | null; derivadaDrive?: boolean }>({
       token: fonte.token,
       acao: 'previa',
       item,
       medida: transform.width,
     });
-    return r.url?.includes('/storage/v1/render/image/sign/') ? r.url : null;
+    return r.derivadaDrive || r.url?.includes('/storage/v1/render/image/sign/') ? r.url : null;
   }
 
   // A equipe está logada e o RLS já sabe quem é: assina direto, sem função.
@@ -246,8 +267,8 @@ export async function baixarItem(token: string, item: string, nome: string): Pro
  *
  * Quando o navegador tem `showSaveFilePicker` (Chrome e Edge no computador),
  * o zip é escrito DIRETO no disco, arquivo a arquivo, sem nunca existir
- * inteiro na memória — é assim que 40 GB de captação cabem num download. Sem
- * essa API, cai para um arquivo de cada vez, que funciona em todo lugar.
+ * inteiro na memória. Sem essa API, ou se o lote não cabe em ZIP32,
+ * solicita um arquivo de cada vez ao navegador.
  *
  * O zip é "store", sem compressão: foto e vídeo já estão comprimidos, e
  * tentar comprimir de novo só gasta processador para ganhar 1%.
@@ -255,19 +276,20 @@ export async function baixarItem(token: string, item: string, nome: string): Pro
 export async function baixarTudo(
   fonte: FonteAlbum,
   nomeDoZip: string,
+  inventario: readonly Pick<ItemGaleria, 'id' | 'bytes'>[],
   aoProgredir: (feitos: number, total: number) => void,
 ): Promise<'zip' | 'um-a-um'> {
-  const arquivos = (await urlsDaFonte(fonte)).filter((a) => a.url);
-  if (arquivos.length === 0) throw new FalhaEnvio('Não há nada para baixar.');
-
+  const itensEsperados = inventario.map(i => i.id);
+  const tamanhoEstimado = inventario.reduce((n, i) => n + (i.bytes ?? 0) + 2048, 0);
   const podeStream =
     typeof window !== 'undefined' &&
     'showSaveFilePicker' in window &&
-    window.isSecureContext;
+    window.isSecureContext && inventario.length < 65535 && tamanhoEstimado < 0xffffffff;
 
   if (!podeStream) {
+    const arquivos = validarPacote(await urlsDaFonte(fonte), itensEsperados);
     for (const [i, a] of arquivos.entries()) {
-      if (a.url) baixarArquivo(a.url, a.nome);
+      baixarArquivo(a.url, a.nome);
       aoProgredir(i + 1, arquivos.length);
       // Sem respiro o navegador descarta os downloads seguintes.
       await new Promise((r) => setTimeout(r, 400));
@@ -284,51 +306,11 @@ export async function baixarTudo(
     suggestedName: `${nomeDoZip}.zip`,
     types: [{ description: 'Arquivo zip', accept: { 'application/zip': ['.zip'] } }],
   });
+  const arquivos = validarPacote(await urlsDaFonte(fonte), itensEsperados);
+  if (excedeZip(arquivos)) throw new FalhaEnvio('Essa galeria é grande demais para um ZIP. Baixe as fotos individualmente.');
   const saida = await destino.createWritable();
 
-  const zip = new Zip();
-  const fila: Uint8Array[] = [];
-  let erroZip: Error | null = null;
-  zip.ondata = (err, dados, fim) => {
-    if (err) erroZip = err;
-    else if (dados.length) fila.push(dados);
-    if (fim) fila.push(new Uint8Array(0));
-  };
-
-  const drenar = async () => {
-    while (fila.length) {
-      const bloco = fila.shift();
-      // O cast existe porque o tipo do File System Access exige um
-      // ArrayBuffer "puro", e o fflate devolve Uint8Array genérico.
-      if (bloco && bloco.length) await saida.write(bloco as unknown as BufferSource);
-    }
-  };
-
-  try {
-    for (const [i, a] of arquivos.entries()) {
-      const resposta = await fetch(a.url as string);
-      if (!resposta.ok || !resposta.body) throw new FalhaEnvio(`Falhou ao baixar ${a.nome}.`);
-
-      const entrada = new ZipPassThrough(a.nome);
-      zip.add(entrada);
-      const leitor = resposta.body.getReader();
-      for (;;) {
-        const { done, value } = await leitor.read();
-        if (done) break;
-        entrada.push(value, false);
-        await drenar();
-        if (erroZip) throw erroZip;
-      }
-      entrada.push(new Uint8Array(0), true);
-      await drenar();
-      aoProgredir(i + 1, arquivos.length);
-    }
-    zip.end();
-    await drenar();
-  } finally {
-    await saida.close();
-  }
-  if (erroZip) throw erroZip;
+  await gravarPacote(arquivos, saida, aoProgredir);
   return 'zip';
 }
 

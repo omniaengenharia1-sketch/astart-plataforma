@@ -29,6 +29,7 @@
  * seria exatamente este bug de novo, só mais difícil de achar.
  */
 const EXATAS = new Set([
+  'https://app.astartstudio.com.br',
   'https://astart-plataforma.pages.dev',
   // Desenvolvimento: `npm run dev` e as prévias estáticas dos roteiros.
   'http://localhost:5173',

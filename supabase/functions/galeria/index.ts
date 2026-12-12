@@ -18,6 +18,8 @@
 import { cabecalhosCors, origemPermitida, preflight } from '../_shared/cors.ts';
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2';
 
+import { ehDrive, urlDrive, urlDriveLink, uuid } from '../_shared/galeria-drive-runtime.ts';
+
 const BALDE = 'galerias';
 /** Miniatura dura pouco: a página recarrega e pede de novo sem dor. */
 const SEGUNDOS_MINIATURA = 60 * 60;
@@ -159,8 +161,13 @@ Deno.serve(async (req: Request): Promise<Response> => {
     const original = retrato ? alvo.altura : alvo.largura;
     const medida = Math.max(1, original ? Math.min(original, solicitada) : solicitada);
     const transform = { width: medida, height: medida, resize: 'contain' as const, quality: medida >= 1600 ? 94 : 92 };
-    const { data } = await sb.storage.from(BALDE).createSignedUrl(alvo.caminho, SEGUNDOS_VER, { transform });
-    return new Response(JSON.stringify({ id: alvo.id, url: data?.signedUrl ?? null }), { headers: cabecalhos(req) });
+    const doDrive = ehDrive(alvo.caminho);
+    const caminho = doDrive ? alvo.poster : alvo.caminho;
+    const assinatura = caminho
+      ? await sb.storage.from(BALDE).createSignedUrl(caminho, SEGUNDOS_VER, doDrive ? undefined : { transform })
+      : null;
+    return new Response(JSON.stringify({ id: alvo.id, url: assinatura?.data?.signedUrl ?? null, derivadaDrive: doDrive }),
+      { headers: cabecalhos(req) });
   }
 
   // acao = ver: o original de UM item, assinado para olhar.
@@ -182,9 +189,16 @@ Deno.serve(async (req: Request): Promise<Response> => {
     const alvo = galeria.itens.find((i) => i.id === pedido.item);
     if (!alvo) return erro(req, 'Item nao encontrado.', 404);
 
-    const urls = await assinar(sb, [alvo.caminho], SEGUNDOS_VER);
+    let url: string | null;
+    try {
+      url = ehDrive(alvo.caminho)
+        ? await urlDriveLink(sb, token, galeria.galeriaId, alvo.id, false)
+        : (await assinar(sb, [alvo.caminho], SEGUNDOS_VER)).get(alvo.caminho) ?? null;
+    } catch {
+      return erro(req, 'Original indisponível no momento.', 502);
+    }
     return new Response(
-      JSON.stringify({ id: alvo.id, url: urls.get(alvo.caminho) ?? null }),
+      JSON.stringify({ id: alvo.id, url }),
       { headers: cabecalhos(req) },
     );
   }
@@ -195,7 +209,24 @@ Deno.serve(async (req: Request): Promise<Response> => {
     const alvos = pedido.item ? galeria.itens.filter((i) => i.id === pedido.item) : galeria.itens;
     if (alvos.length === 0) return erro(req, 'Item nao encontrado.', 404);
 
-    const urls = await assinar(sb, alvos.map((i) => i.caminho), SEGUNDOS_ORIGINAL);
+    const urls = await assinar(sb, alvos.filter(i => !ehDrive(i.caminho)).map(i => i.caminho), SEGUNDOS_ORIGINAL);
+    const originaisDrive = alvos.filter(i => ehDrive(i.caminho));
+    if (originaisDrive.length) {
+      try {
+        const {data: link, error: eLink} = await sb.rpc('drive_galeria_link_bilhete', {
+          p_galeria: galeria.galeriaId, p_token: token,
+        });
+        if (eLink || !uuid(link)) return erro(req, 'Não consegui autorizar este download.', 403);
+        await Promise.all(originaisDrive.map(async i => {
+          const url = await urlDrive({ galeria: galeria.galeriaId, item: i.id, permissao: 'baixar',
+            vinculo: 'link', autorizacao: link });
+          urls.set(i.caminho, url);
+        }));
+        if (alvos.some(i => !urls.has(i.caminho))) return erro(req, 'Um dos arquivos não pôde ser preparado.', 502);
+      } catch {
+        return erro(req, 'Originais indisponíveis no momento.', 502);
+      }
+    }
     await sb.rpc('registrar_download_galeria', {
       p_token: token,
       p_item: pedido.item ?? null,

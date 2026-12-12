@@ -620,16 +620,17 @@ export function Album({
       const modo = await baixarTudo(
         porToken ? { tipo: 'token', token } : { tipo: 'galeria', galeriaId },
         album.titulo,
+        album.itens,
         (feitos, total) => setBaixando(`tudo:${feitos}/${total}`),
       );
       if (modo === 'um-a-um') {
         setErroBaixa(
-          'Vieram um a um — seu navegador não monta zip. No Chrome ou no Edge do computador sai tudo junto.',
+          'Solicitei os arquivos um a um. Confira na lista de downloads do navegador se foram salvos.',
         );
       }
     } catch (x) {
       const m = x instanceof Error ? x.message : 'Não consegui baixar.';
-      if (!/abort/i.test(m)) setErroBaixa(m);
+      if (!(x instanceof DOMException && x.name === 'AbortError')) setErroBaixa(m);
     } finally {
       setBaixando(null);
     }

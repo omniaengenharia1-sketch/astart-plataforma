@@ -1,3 +1,4 @@
+import { ConexaoDrive } from '../componentes/ConexaoDrive';
 import { useCallback, useEffect, useState } from 'react';
 import { Bloco, Fita, Marca } from '../componentes/Bloco';
 import { Botao } from '../componentes/Botao';
@@ -483,6 +484,8 @@ export function Ajustes() {
         <Bloco rotulo="Sem acesso" destaque={String(dados.pessoas.length - ativos.length)} />
         <Bloco rotulo="Direção" destaque={String(ativos.filter((p) => p.papel === 'admin').length)} />
       </div>
+
+      {dados.souAdmin && import.meta.env.VITE_GALERIA_DRIVE_OAUTH === '1' && <ConexaoDrive />}
 
       {abrindo && dados.souAdmin && (
         <div className="bloco mt-7 p-4 sm:p-5">
