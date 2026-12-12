@@ -9,7 +9,7 @@ function mock({who='metadata', session=endpoint, ack='bytes=0-262143', broad=fal
   const fetcher=async(input,opts)=>{
     const u=new URL(input), method=opts.method??'GET';
     log.push([u.hostname,u.pathname,method,new Headers(opts.headers)]);
-    assert.equal(opts.redirect,'error');
+    assert.equal(opts.redirect, method==='PUT' ? 'manual' : 'error');
     if(u.hostname==='oauth2.googleapis.com') {
       assert.equal(opts.body.get('grant_type'),'refresh_token');
       return Response.json({access_token:'mocktok',expires_in:3600,scope:'https://www.googleapis.com/auth/drive'+(broad?'':'.file')});
@@ -27,7 +27,7 @@ function mock({who='metadata', session=endpoint, ack='bytes=0-262143', broad=fal
     if(u.pathname.endsWith(ITEM))return Response.json({id:ITEM,trashed:false,parents:[SUB],size:'262145',sha256Checksum:'abc'});
     if(method==='POST')return new Response(null,{headers:{Location:session}});
     if(method==='PUT')return new Headers(opts.headers).get('Content-Range').startsWith('bytes 0-')?
-      new Response(null,{status:308,headers:{Range:ack}}):Response.json({id:ITEM});
+      new Response(null,{status:308,headers:{Range:ack,Location:'https://example.com/do-not-follow'}}):Response.json({id:ITEM});
     throw new Error('Unexpected test endpoint');
   };
   return {log,driver:driveStorage({clientId:'client',clientSecret:'secret',refreshToken:'refresh',fetcher})};
@@ -56,10 +56,10 @@ test('rejeita sessão em host externo sem repassar credencial',async()=>{
   assert.equal(log.some(x=>x[0]==='example.com'),false);
 });
 test('resposta 308 continua no byte certo e confirma o original no destino',async()=>{
-  const {driver}=mock();let s=await driver.startUpload(ROOT,SUB,ITEM,'foto.jpeg','image/jpeg',262145);
+  const {driver,log}=mock();let s=await driver.startUpload(ROOT,SUB,ITEM,'foto.jpeg','image/jpeg',262145);
   assert.deepEqual(await driver.writeChunk(s,0,262145,new Uint8Array(262144)),{done:false,offset:262144});
   const outcome=await driver.writeChunk(s,262144,262145,new Uint8Array(1));
-  assert.equal(outcome.done,true);assert.equal((await driver.confirmUpload(ITEM,SUB,262145,'abc')).id,ITEM);
+  assert.equal(outcome.done,true);assert.ok(log.every(([host])=>host!=='example.com'));assert.equal((await driver.confirmUpload(ITEM,SUB,262145,'abc')).id,ITEM);
   await assert.rejects(driver.confirmUpload(ITEM,SUB,262145,'wrong'),/confirmar/);
 });
 test('recusa confirmação de mais bytes do que enviou',async()=>{
