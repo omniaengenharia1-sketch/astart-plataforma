@@ -1,3 +1,4 @@
+import { chamarDriveItens, caminhoDoDrive } from './galeria-drive';
 // =============================================================================
 // A unica porta entre o front e os dados.
 //
@@ -1546,9 +1547,12 @@ export async function previaDoOriginal(
 ): Promise<string | null> {
   if (!sb) return null;
   const { data: item, error } = await sb.from('galeria_itens')
-    .select('caminho').eq('galeria_id', galeriaId).eq('id', itemId).eq('pronto', true).maybeSingle();
+    .select('caminho, poster_caminho').eq('galeria_id', galeriaId).eq('id', itemId).eq('pronto', true).maybeSingle();
   if (error || !item?.caminho) return null;
-  const { data } = await sb.storage.from('galerias').createSignedUrl(item.caminho, 900, { transform });
+  const drive = caminhoDoDrive(item.caminho);
+  const caminho = drive ? item.poster_caminho : item.caminho;
+  if (!caminho) return null;
+  const { data } = await sb.storage.from('galerias').createSignedUrl(caminho, 900, drive ? undefined : { transform });
   return data?.signedUrl ?? null;
 }
 
@@ -1578,16 +1582,20 @@ export async function urlsDosOriginais(
   const linhas = (data ?? []) as { id: string; nome: string; caminho: string; tamanho_bytes: number | null }[];
   if (linhas.length === 0) return [];
 
-  const { data: urls } = await sb.storage
-    .from('galerias')
-    .createSignedUrls(linhas.map((l) => l.caminho), 60 * 60 * 6);
-  const mapa = new Map((urls ?? []).map((u) => [u.path, u.signedUrl]));
+  const storage = linhas.filter(l => !caminhoDoDrive(l.caminho)).map(l => l.caminho);
+  const [urls, drive] = await Promise.all([
+    storage.length ? sb.storage.from('galerias').createSignedUrls(storage, 60 * 60 * 6) : null,
+    linhas.some(l => caminhoDoDrive(l.caminho))
+      ? chamarDriveItens<{urls: {id:string;url:string}[]}>('baixar', galeriaId) : null,
+  ]);
+  const mapa = new Map((urls?.data ?? []).map((u) => [u.path, u.signedUrl]));
+  const mapaDrive = new Map((drive?.urls ?? []).map(u => [u.id, u.url]));
 
   return linhas.map((l) => ({
     id: l.id,
     nome: l.nome,
     bytes: l.tamanho_bytes,
-    url: mapa.get(l.caminho) ?? null,
+    url: (caminhoDoDrive(l.caminho) ? mapaDrive.get(l.id) : mapa.get(l.caminho)) ?? null,
   }));
 }
 

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>Voltar à Astart</title>
+  <script>
+    (() => {
+      const key = 'astart-drive-retorno-v1';
+      const url = new URL(window.location.href);
+      // Scrub the address before any navigation; this isolated page has no external resources.
+      window.history.replaceState(null, '', url.pathname);
+      const estado = url.searchParams.get('state');
+      const codigo = url.searchParams.get('code');
+      try {
+        sessionStorage.removeItem(key);
+        if (!url.searchParams.has('error') && url.searchParams.getAll('state').length === 1 &&
+            url.searchParams.getAll('code').length === 1 && /^[A-Za-z0-9_-]{43}$/.test(estado || '') &&
+            /^[!-~]{12,4096}$/.test(codigo || '')) {
+          sessionStorage.setItem(key, JSON.stringify({ estado, codigo, recebidoEm: Date.now() }));
+        } else {
+          sessionStorage.setItem(key, JSON.stringify({ cancelado: true, recebidoEm: Date.now() }));
+        }
+        window.location.replace('/?conectar-drive=retorno');
+      } catch {
+        // The bare page links back without a code; no repeat submission.
+      }
+    })();
+  </script>
+</head>
+<body>
+  <p>Não foi possível voltar automaticamente. <a href="/">Voltar à Astart</a> e iniciar uma nova conexão.</p>
+</body>
+</html>

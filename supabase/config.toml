@@ -30,3 +30,15 @@ verify_jwt = false
 # Como a convidar: o JWT e quem diz se quem pediu e direcao. Conectar a conta de
 # um cliente mexe no Business Manager da agencia e no token compartilhado.
 verify_jwt = true
+
+[functions.galeria-drive-itens]
+# Auth is verified with getUser followed by active session/album checks in SQL.
+verify_jwt = false
+
+[functions.galeria-drive-arquivo]
+# Ticket and current album/item permissions are verified inside the function.
+verify_jwt = false
+
+[functions.galeria-drive-conexao]
+# Auth and direction role are verified inside the function and in SQL.
+verify_jwt = false
