@@ -1,7 +1,7 @@
 import type {SupabaseClient} from 'jsr:@supabase/supabase-js@2';
 import {driveStorage, driveId} from './galeria-drive.ts';
 import {driveCredentialBox} from './galeria-drive-oauth.ts';
-import {mediaGrants, type MediaGrant} from './galeria-drive-acesso.ts';
+import {mediaGrants, SEGUNDOS_DRIVE_DOWNLOAD, SEGUNDOS_DRIVE_PREVIA, type MediaGrant} from './galeria-drive-acesso.ts';
 import {verifiedSessionClaim} from './galeria-drive-conexao.ts';
 
 export const ehDrive = (c:string) => /^[0-9a-f-]{36}\/drive\/[0-9a-f-]{36}$/.test(c);
@@ -30,7 +30,7 @@ export function bilhetesDrive(){
   return assinador ??= mediaGrants(Uint8Array.from(atob(envDrive('DRIVE_MEDIA_SIGNING_KEY').replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0)));
 }
 export async function urlDrive(g:Omit<MediaGrant,'exp'>){
-  const bilhete=await (await bilhetesDrive()).sign({...g,exp:Math.floor(Date.now()/1000)+900});
+  const bilhete=await (await bilhetesDrive()).sign({...g,exp:Math.floor(Date.now()/1000)+(g.permissao==='baixar'?SEGUNDOS_DRIVE_DOWNLOAD:SEGUNDOS_DRIVE_PREVIA)});
   const u=new URL('/functions/v1/galeria-drive-arquivo',envDrive('SUPABASE_URL'));
   u.searchParams.set('ticket',bilhete);
   return u.href;

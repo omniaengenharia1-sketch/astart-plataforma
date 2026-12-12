@@ -8,7 +8,11 @@ test('bilhete contém somente os campos autorizados e expira',async()=>{
   const ticket=await m.sign({...g,refreshToken:'not allowed'},1000);
   assert.deepEqual(await m.verify(ticket,1010),g);
   assert.equal(await m.verify(ticket,1600),null);
-  await assert.rejects(m.sign({...g,exp:1901},1000),/inválidos/);
+  await assert.rejects(m.sign({...g,permissao:'ver',exp:1901},1000),/inválidos/);
+  const linkDemorado=await m.sign({...g,exp:1000+6*60*60},1000);
+  assert.equal((await m.verify(linkDemorado,2000))?.permissao,'baixar');
+  assert.equal(await m.verify(linkDemorado,1000+6*60*60),null);
+  await assert.rejects(m.sign({...g,exp:1001+6*60*60},1000),/inválidos/);
 });
 test('trocar galeria, item ou permissão invalida a assinatura',async()=>{
   const m=await mediaGrants(key());
