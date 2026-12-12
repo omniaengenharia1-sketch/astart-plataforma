@@ -89,7 +89,7 @@ export function driveStorage({clientId,clientSecret,refreshToken,fetcher=fetch,n
     async function send(access: string) {
       const headers = new Headers(options.headers);
       headers.set('Authorization','Bearer '+access);
-      return fetcher(url,{...options,headers,redirect:'error',signal:options.signal??AbortSignal.timeout(30_000)});
+      return fetcher(url,{...options,headers,redirect:extra.includes(308)?'manual':'error',signal:options.signal??AbortSignal.timeout(30_000)});
     }
     let r=await send(current);
     // Não repita um POST com corpo incerto. GET pode renovar em segurança.
@@ -186,6 +186,7 @@ export function driveStorage({clientId,clientSecret,refreshToken,fetcher=fetch,n
        offset+body.byteLength>total||(offset+body.byteLength<total&&body.byteLength%CHUNK!==0))
       throw new DriveError('Parte do arquivo fora do tamanho esperado.');
     const stream=await request(new URL(activeFolderId(session)),{
+      // O Drive usa 308 para confirmar partes; leia Range sem seguir Location.
       method:'PUT',body,headers:{'Content-Type':'application/octet-stream','Content-Range':`bytes ${offset}-${offset+body.byteLength-1}/${bytesSize(total)}`},
     },[308]);
     if(stream.status===308){
