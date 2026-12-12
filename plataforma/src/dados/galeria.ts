@@ -53,7 +53,11 @@ export async function subirItem(
   const derivadas = await derivadasDe(arquivo);
   aoProgredir(0.08);
 
-  if (tipo === 'foto') {
+  // Durante a homologação, um álbum só testa Drive se a direção abrir a
+  // tela com o parâmetro de teste e se o servidor habilitar esse álbum.
+  // Nenhum envio normal depende da função nova enquanto a chave está desligada.
+  const testarDrive = new URLSearchParams(window.location.search).get('teste-drive') === '1';
+  if (tipo === 'foto' && (testarDrive || import.meta.env.VITE_GALERIA_DRIVE_UPLOAD === '1')) {
     const { drive } = await chamarDriveItens<{ drive: boolean }>('destino', galeriaId);
     if (drive) {
       if (arquivo.size > 30 * 1024 * 1024) throw new FalhaEnvio('Envie uma foto de até 30 MB.');
