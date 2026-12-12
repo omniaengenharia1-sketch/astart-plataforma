@@ -20,6 +20,14 @@ create schema if not exists net;
 
 create table auth.users (id uuid primary key default gen_random_uuid(), email text);
 
+-- A tabela é fornecida pelo GoTrue em produção. O Drive usa só estas colunas
+-- para revalidar uma sessão ativa. Não conceder acesso ao navegador no stub.
+create table auth.sessions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  not_after timestamptz
+);
+
 create or replace function auth.uid() returns uuid language sql stable as $$ select null::uuid $$;
 
 create table storage.buckets (
