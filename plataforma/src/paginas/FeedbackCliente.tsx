@@ -1,22 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Fita, Marca } from '../componentes/Bloco';
-import { Botao } from '../componentes/Botao';
-import { Campo } from '../componentes/Campo';
+import { FormularioNps } from '../componentes/FormularioNps';
 import { Carregando, Falhou, Vazio } from '../componentes/Estado';
 import { npsDoCliente, responderNps } from '../dados/api';
 import { diaMes, haQuanto } from '../formato';
 import type { NpsDoCliente } from '../dados/tipos';
-
-const NOTAS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-
-/** O que a nota quer dizer, para a pessoa não ficar adivinhando a escala. */
-function legenda(nota: number | null): string {
-  if (nota === null) return 'de 0 a 10';
-  if (nota >= 9) return 'indicaria com certeza';
-  if (nota >= 7) return 'indicaria, com ressalva';
-  if (nota >= 5) return 'não indicaria agora';
-  return 'não indicaria';
-}
 
 /**
  * A nota do cliente. A mesma tela dos dois lados: o cliente responde, a equipe
@@ -101,67 +89,11 @@ export function FeedbackCliente({ clienteId, equipe }: { clienteId: string; equi
       )}
 
       {podeResponder && dados.pendente && (
-        <div className="bloco brilho mt-7 overflow-hidden">
-          <div className="aurora h-16" />
-          <div className="p-5 sm:p-7">
-            <div className="rotulo">
-              {dados.pendente.competencia.slice(0, 7)} · quanto você nos indicaria
-            </div>
-
-            <div
-              role="group"
-              aria-label="Nota de 0 a 10"
-              className="mt-4 flex flex-wrap gap-2"
-            >
-              {NOTAS.map((n) => {
-                const ativo = nota === n;
-                return (
-                  <button
-                    key={n}
-                    type="button"
-                    aria-pressed={ativo}
-                    onClick={() => setNota(n)}
-                    className={
-                      'numeros min-h-12 w-12 rounded-[var(--raio-p)] border text-[15px] font-bold ' +
-                      'transition-[transform,background-color,box-shadow] duration-150 hover:-translate-y-px ' +
-                      (ativo
-                        ? 'border-transparent bg-[linear-gradient(180deg,var(--pink-topo),var(--pink-base))] text-sobre-pink shadow-[0_10px_26px_-12px_rgb(255_61_154/0.95)]'
-                        : 'border-linha bg-superficie text-tinta hover:bg-superficie-2')
-                    }
-                  >
-                    {n}
-                  </button>
-                );
-              })}
-            </div>
-            <p className="rotulo mt-3">{legenda(nota)}</p>
-
-            <Campo
-              id="nps-comentario"
-              rotulo="Quer escrever algo?"
-              dica="opcional"
-              className="mt-6"
-            >
-              <textarea
-                id="nps-comentario"
-                rows={3}
-                value={comentario}
-                onChange={(e) => setComentario(e.target.value)}
-                placeholder="o que foi bom, o que incomodou…"
-                className="w-full rounded-[var(--raio-p)] border border-linha bg-superficie px-3.5 py-3 text-[14px] backdrop-blur-xl placeholder:text-tinta-3 focus:outline-none"
-              />
-            </Campo>
-
-            <Botao
-              variante="primario"
-              className="mt-5"
-              disabled={nota === null || enviando}
-              onClick={() => void enviar()}
-            >
-              {enviando ? 'Enviando…' : 'Enviar nota'}
-            </Botao>
-          </div>
-        </div>
+        <FormularioNps
+          mes={dados.pendente.competencia.slice(0, 7)}
+          nota={nota} comentario={comentario} enviando={enviando}
+          aoMudarNota={setNota} aoMudarComentario={setComentario} aoEnviar={() => void enviar()}
+        />
       )}
 
       <div className="mt-10">

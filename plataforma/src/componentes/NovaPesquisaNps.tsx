@@ -1,6 +1,8 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { abrirPesquisaNps, listaClientes, mesAtualNps } from '../dados/api';
+import { Link } from 'react-router-dom';
+import type { AcessoNps } from '../dados/api';
+import { abrirPesquisaNps, acessoNpsDoCliente, listaClientes, mesAtualNps } from '../dados/api';
 import type { ClienteNaLista } from '../dados/tipos';
 import { Botao } from './Botao';
 import { Campo, Entrada, Escolha } from './Campo';
@@ -14,8 +16,22 @@ export function NovaPesquisaNps({ aoAbrir }: { aoAbrir: () => void }) {
   const [erro, setErro] = useState('');
   const [sucesso, setSucesso] = useState('');
   const enviando = useRef(false);
+  const [consulta, setConsulta] = useState<{ id: string; estado: AcessoNps | 'erro' } | null>(null);
+  const [tentativa, setTentativa] = useState(0);
+  const acesso = consulta?.id === clienteId ? consulta.estado : null;
+
+  useEffect(() => {
+    if (!aberto || !clienteId) return;
+    let cancelado = false;
+    void acessoNpsDoCliente(clienteId).then(
+      (estado) => { if (!cancelado) setConsulta({ id: clienteId, estado }); },
+      () => { if (!cancelado) setConsulta({ id: clienteId, estado: 'erro' }); },
+    );
+    return () => { cancelado = true; };
+  }, [aberto, clienteId, tentativa]);
 
   async function carregarClientes() {
+    setConsulta(null);
     setAberto(true);
     setSucesso('');
     setErro('');
@@ -32,7 +48,7 @@ export function NovaPesquisaNps({ aoAbrir }: { aoAbrir: () => void }) {
 
   async function salvar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!clienteId || !mes || enviando.current) return;
+    if (!clienteId || !mes || acesso !== 'pronto' || enviando.current) return;
     enviando.current = true;
     setBusy(true);
     setErro('');
@@ -66,7 +82,11 @@ export function NovaPesquisaNps({ aoAbrir }: { aoAbrir: () => void }) {
             <Campo id="nps-cliente" rotulo="Cliente">
               <Escolha
                 id="nps-cliente" value={clienteId} required disabled={busy || !clientes}
-                onChange={(e) => setClienteId(e.target.value)}
+                onChange={(e) => {
+                  setConsulta(null);
+                  setErro('');
+                  setClienteId(e.target.value);
+                }}
               >
                 <option value="">{clientes ? 'Selecione um cliente' : 'Carregando clientes…'}</option>
                 {clientes?.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
@@ -79,13 +99,33 @@ export function NovaPesquisaNps({ aoAbrir }: { aoAbrir: () => void }) {
               />
             </Campo>
           </div>
+          {clienteId && acesso === null && <p role="status" className="mt-4">Verificando acesso ao portal…</p>}
+          {acesso === 'sem-acesso' && (
+            <div className="aviso mt-4" role="status">
+              <p>Salvar um e-mail na ficha não libera o portal. Para uma pesquisa real, use “Dar acesso” na ficha do cliente.</p>
+              <Link to={`/clientes/${encodeURIComponent(clienteId)}`} className="mt-2 inline-block underline">
+                Abrir ficha do cliente
+              </Link>
+            </div>
+          )}
+          {acesso === 'indisponivel' && (
+            <p className="aviso mt-4" role="status">O feedback não está disponível no portal deste cliente.</p>
+          )}
+          {acesso === 'erro' && (
+            <div className="aviso mt-4" role="alert">
+              <p>Não consegui verificar o acesso deste cliente.</p>
+              <Botao type="button" onClick={() => { setConsulta(null); setTentativa((v) => v + 1); }}>
+                Verificar de novo
+              </Botao>
+            </div>
+          )}
           {erro && <p role="alert" className="aviso mt-4">{erro}</p>}
           {clientes?.length === 0 && <p className="mt-4">Nenhum cliente cadastrado.</p>}
           <div className="mt-4 flex flex-wrap gap-2">
             {!clientes && erro ? (
               <Botao type="button" onClick={() => void carregarClientes()}>Tentar de novo</Botao>
             ) : (
-              <Botao type="submit" variante="primario" disabled={busy || !clienteId || !mes}>
+              <Botao type="submit" variante="primario" disabled={busy || !clienteId || !mes || acesso !== 'pronto'}>
                 Abrir no portal
               </Botao>
             )}

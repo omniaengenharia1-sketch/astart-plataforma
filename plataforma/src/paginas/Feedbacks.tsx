@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bloco, Fita, Marca } from '../componentes/Bloco';
 import { Carregando, Falhou, Vazio } from '../componentes/Estado';
+import { TesteNps } from '../componentes/FormularioNps';
 import { NovaPesquisaNps } from '../componentes/NovaPesquisaNps';
 import { useSessao } from '../sessao';
 import { npsResumo } from '../dados/api';
@@ -80,7 +81,12 @@ export function Feedbacks() {
         </h1>
       </div>
 
-      {podeAbrir && <NovaPesquisaNps aoAbrir={() => void carregar()} />}
+      {podeAbrir && (
+        <>
+          <NovaPesquisaNps aoAbrir={() => void carregar()} />
+          <TesteNps />
+        </>
+      )}
 
       <div className="escada mt-7 grid grid-cols-2 gap-4 xl:grid-cols-4">
         <Bloco rotulo="NPS" destaque={resumo.nps === null ? '—' : String(resumo.nps)} />
