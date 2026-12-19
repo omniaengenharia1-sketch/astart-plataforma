@@ -1,6 +1,6 @@
 # Astart: piloto de avisos de tarefa por WhatsApp
 
-Este PR não ativa nem agenda envios. O e-mail existente continua igual. A primeira ativação real requer aceite da colaboradora e confirmação do cadastro oficial do número de envio final 4452. Não cadastrar, migrar, testar ou alterar o 4550.
+Este PR não ativa nem agenda envios. O e-mail existente continua igual. A primeira ativação real requer aceite da colaboradora e confirmação do cadastro oficial do número de envio final 4550. O 4550 é o número comercial ativo no app. Usar somente Coexistência oficial já confirmada ou validar esse fluxo antes de qualquer ativação. Não migrar, excluir, desregistrar, desconectar o app nem importar histórico de conversas.
 
 ## Modelo no WhatsApp Manager
 
@@ -13,12 +13,12 @@ Exemplos fictícios: “Preparar carrossel”, “21/12/2026”, sufixo `aabbccd
 
 ## Ativação separada
 
-1. Confirmar no WhatsApp Manager que o Phone Number ID pertence ao 4452, que o token do sistema pode ler esse número e enviar pelo mesmo ativo, e que o modelo está aprovado. Confirmar consentimento da Raquel, telefone e vínculo com exatamente um perfil ativo. Não colocar credenciais no Git ou em chat.
+1. Confirmar no WhatsApp Manager que o Phone Number ID pertence ao 4550, que o token do sistema pode ler esse número e enviar pelo mesmo ativo, e que o modelo está aprovado. Confirmar consentimento da Raquel, telefone e vínculo com exatamente um perfil ativo. Não colocar credenciais no Git ou em chat.
 2. Em Supabase Edge Functions → Secrets, cadastrar:
    - **Name** `WHATSAPP_TAREFAS_TICK_SECRET`; **Value** segredo aleatório exclusivo, também salvo no Vault como `whatsapp_tarefas_tick_secret`.
    - **Name** `WHATSAPP_TAREFAS_PERFIL_ID`; **Value** UUID verificado do perfil da Raquel.
    - **Name** `WHATSAPP_TAREFAS_DESTINO`; **Value** WhatsApp consentido da Raquel em E.164, só dígitos.
-   - **Name** `WHATSAPP_TAREFAS_REMETENTE`; **Value** número completo de envio, final 4452, só dígitos.
+   - **Name** `WHATSAPP_TAREFAS_REMETENTE`; **Value** número completo de envio, final 4550, só dígitos.
    - **Name** `WHATSAPP_TAREFAS_PHONE_ID`; **Value** Phone Number ID do mesmo número.
    - **Name** `WHATSAPP_TAREFAS_MODELO`; **Value** nome aprovado do modelo.
    - **Name** `WHATSAPP_TAREFAS_GRAPH_VERSAO`; **Value** versão suportada pela configuração da Meta, no formato `vN.0`.
