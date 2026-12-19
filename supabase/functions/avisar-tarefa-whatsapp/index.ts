@@ -31,14 +31,14 @@ Deno.serve(async (req: Request) => {
   const url = 'https://graph.facebook.com/' + versao + '/' + remetente;
   const headers = { authorization: 'Bearer ' + token, 'content-type': 'application/json' };
   // Não se confia só no ID colado no painel: confirma a identidade do
-  // remetente ANTES de reservar ou publicar. Nunca envia pelo 4550.
+  // remetente ANTES de reservar ou publicar. O piloto só pode enviar pelo 4550.
   try {
     const r = await fetch(url + '?fields=display_phone_number', {
       headers, signal: AbortSignal.timeout(5_000), redirect: 'error',
     });
     const numero: unknown = r.ok ? (await r.json()).display_phone_number : null;
     if (typeof numero !== 'string' || numero.replace(/\D/g, '') !== env('WHATSAPP_TAREFAS_REMETENTE') ||
-        !/^55\d{6,7}4452$/.test(numero.replace(/\D/g, ''))) {
+        !/^55\d{6,7}4550$/.test(numero.replace(/\D/g, ''))) {
       return Response.json({ status: 'remetente_nao_confirmado' }, { status: 503 });
     }
   } catch {
