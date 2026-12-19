@@ -35,6 +35,7 @@
  *    posicao" e recarrega. Duas pessoas arrastando ao mesmo tempo com a tela
  *    decidindo os numeros dariam duas ordens diferentes para o mesmo quadro.
  */
+import { useSearchParams } from 'react-router-dom';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as PointerEventoReact } from 'react';
 import { Botao } from '../componentes/Botao';
@@ -196,7 +197,18 @@ export function Tarefas() {
    * Com o ID, o cartão é sempre lido do quadro recém-carregado: muda sozinho e
    * continua aberto.
    */
+  const [params, setParams] = useSearchParams();
   const [abertaId, setAbertaId] = useState<string | null>(null);
+  const alvoDoLink = params.get('tarefa');
+  const linkValido = alvoDoLink && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(alvoDoLink);
+  function abrirCartao(id: string | null) {
+    setAbertaId(id);
+    if (alvoDoLink !== null) {
+      const novos = new URLSearchParams(params);
+      novos.delete('tarefa');
+      setParams(novos, { replace: true });
+    }
+  }
 
   /**
    * ARRASTAR, com ponteiro.
@@ -364,12 +376,15 @@ export function Tarefas() {
   if (erro && !quadro) return <Falhou mensagem={erro} tentar={() => void carregar()} />;
   if (!quadro) return <Carregando oQue="o quadro" />;
 
-  const aberta = quadro.tarefas.find((t) => t.id === abertaId) ?? null;
+  const aberta = quadro.tarefas.find((t) => t.id === (linkValido ? alvoDoLink : abertaId)) ?? null;
 
   return (
     // A margem lateral e de cada tela: a casca nao aplica nenhuma. Sem isto o
     // quadro encostava na borda esquerda e o "A fazer" aparecia cortado.
     <div className="px-5 pb-16 pt-7 sm:px-8 lg:px-12">
+      {alvoDoLink !== null && !aberta && !erro && (
+        <p role="status">Essa tarefa não está disponível no seu quadro.</p>
+      )}
       {/* ---- criar ------------------------------------------------------ */}
       <section className="bloco mb-6 p-4 sm:p-5">
         <div className="flex items-center justify-between gap-3">
@@ -525,7 +540,7 @@ export function Tarefas() {
                       aoMover={(col) => void mover(t.id, col)}
                       // Depois de arrastar NAO abre: o clique vem logo atras
                       // do soltar, e abrir o cartao seria uma surpresa.
-                      aoAbrir={() => { if (!arrastou.current) setAbertaId(t.id); }}
+                      aoAbrir={() => { if (!arrastou.current) abrirCartao(t.id); }}
                       aoPegar={(e) => pegar(e, t)}
                       fantasma={arrastando?.id === t.id}
                     />
@@ -596,11 +611,11 @@ export function Tarefas() {
           colunas={quadro.colunas}
           equipe={equipe}
           euSou={sessao.tipo === 'equipe' ? sessao.perfil.userId : ''}
-          aoFechar={() => setAbertaId(null)}
+          aoFechar={() => abrirCartao(null)}
           // Recarrega e CONTINUA ABERTO. Só o apagar fecha, porque aí o cartão
           // deixou de existir.
           aoMudar={carregar}
-          aoApagar={async () => { setAbertaId(null); await carregar(); }}
+          aoApagar={async () => { abrirCartao(null); await carregar(); }}
           aoFalhar={setErro}
         />
       )}
