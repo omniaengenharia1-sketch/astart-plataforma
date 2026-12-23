@@ -33,5 +33,6 @@ export default defineConfig({
       }
     : {}),
   plugins: [react(), tailwindcss()],
+  optimizeDeps: { exclude: ['@ffmpeg/ffmpeg'] },
   build: { outDir: 'dist', sourcemap: false },
 });

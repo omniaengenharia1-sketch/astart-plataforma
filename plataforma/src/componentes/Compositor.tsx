@@ -30,6 +30,8 @@ import { Botao } from './Botao';
 import { Marca } from './Bloco';
 import { Campo, Entrada } from './Campo';
 import { MidiaDaPecaPainel } from './MidiaDaPeca';
+import { RecursosPublicacao, EditorTrilha, type ModoPublicacao } from './RecursosPublicacao';
+import { RECURSOS_VAZIOS, criarAssistida, programarAssistida, encerrarAssistida, temRecurso, linkValido } from '../dados/assistida';
 import {
   agendarPublicacao, apagarPublicacao, canaisDoCliente, cancelarPublicacao, criarPublicacao,
 } from '../dados/api';
@@ -79,6 +81,8 @@ export function Compositor({
     diaSugerido ? `${diaSugerido}T12:00` : agoraLocal(1),
   );
 
+  const [modo, setModo] = useState<ModoPublicacao>('original');
+  const [recursos, setRecursos] = useState({...RECURSOS_VAZIOS});
   const [postId, setPostId] = useState<string | null>(null);
   const [temMidia, setTemMidia] = useState(0);
   const [ocupado, setOcupado] = useState(false);
@@ -163,6 +167,8 @@ export function Compositor({
     const saem = escolhidas.filter((id) => !publicaNoNovo.has(id));
 
     setTipo(canal.tipo);
+    setModo('original');
+    setRecursos({...RECURSOS_VAZIOS});
     setEscolhidas(ficam.includes(canal.contaId) ? ficam : [...ficam, canal.contaId]);
     if (saem.length > 0) {
       setAvisoDeTroca(
@@ -178,12 +184,14 @@ export function Compositor({
   // dona. Com canal, escolher um é obrigatório: rascunho sem destino é peça que
   // nunca publica, e ninguém olha de novo.
   const faltaCanal = temCanalQuePublica && escolhidas.length === 0;
+  const soInstagram = escolhidas.length === 1 && (canais ?? []).some(c=>c.contaId===escolhidas[0]&&c.plataforma==='instagram');
+  const modoInvalido = (modo==='assistida' && (!soInstagram || !temRecurso(recursos) || !linkValido(recursos.link))) || (modo==='trilha' && tipo!=='reel' && tipo!=='story');
 
   async function criar() {
     setErro(null);
     setOcupado(true);
     try {
-      const id = await criarPublicacao({
+      const dados = {
         clienteId,
         titulo,
         tipo,
@@ -191,7 +199,9 @@ export function Compositor({
         hashtags,
         noComentario,
         contas: escolhidas,
-      });
+      };
+      if(modoInvalido) throw new Error('Confira a conta do Instagram e os recursos escolhidos.');
+      const id = modo==='assistida' ? await criarAssistida(dados,recursos,nomeDaConta(escolhidas[0] ?? '')) : await criarPublicacao(dados);
       setPostId(id);
       setRecado('Rascunho criado. Agora o arquivo.');
     } catch (x) {
@@ -206,7 +216,8 @@ export function Compositor({
     setErro(null);
     setOcupado(true);
     try {
-      await apagarPublicacao(postId);
+      if(modo==='assistida') await encerrarAssistida(postId,false);
+      else await apagarPublicacao(postId);
       // Fecha, nao fica "pronto": nao ha mais peca para ficar olhando.
       aoSalvar();
       aoFechar();
@@ -248,6 +259,12 @@ export function Compositor({
     try {
       // `null` significa agora: o banco põe `now()` e o worker pega na próxima
       // rodada, pelo mesmo caminho de sempre.
+      if(modo==='assistida'){
+        if(agora)throw new Error('Adicione os recursos no aplicativo do Instagram.');
+        const iso=await programarAssistida(postId,quando,titulo,legenda,hashtags);
+        setRecado('Lembrete programado para '+new Date(iso).toLocaleString('pt-BR')+'. A publicação precisa ser finalizada no Instagram.');
+        setPronto(true);aoSalvar();return;
+      }
       const r = await agendarPublicacao(postId, agora ? null : new Date(quando).toISOString());
       setRecado(
         r.agora
@@ -387,6 +404,8 @@ export function Compositor({
             )}
           </div>
 
+          <RecursosPublicacao tipo={tipo} modo={modo} setModo={setModo} recursos={recursos} setRecursos={setRecursos} travado={postId!==null} instagram={soInstagram} />
+          {modo==='assistida' && modoInvalido && <p className="legenda">Selecione somente uma conta Instagram e informe o recurso a adicionar.</p>}
           <Campo id="pub-legenda" rotulo="Legenda">
             <textarea
               id="pub-legenda"
@@ -428,6 +447,8 @@ export function Compositor({
               O arquivo entra depois de criar o rascunho — ele precisa saber a qual publicação
               pertence.
             </div>
+          ) : modo==='trilha' ? (
+            <EditorTrilha postId={postId} clienteId={clienteId} tipo={tipo} aoMudar={()=>void midiasDaPeca(postId).then(m=>setTemMidia(m.length))} />
           ) : (
             <MidiaDaPecaPainel
               peca={{ id: postId, tipo, statusPublicacao: 'rascunho' }}
@@ -473,7 +494,7 @@ export function Compositor({
           <>
             <Botao
               variante="primario"
-              disabled={ocupado || !titulo.trim() || faltaCanal}
+              disabled={ocupado || !titulo.trim() || faltaCanal || modoInvalido}
               onClick={() => void criar()}
             >
               {ocupado ? 'Criando…' : 'Criar rascunho'}
@@ -491,11 +512,9 @@ export function Compositor({
               disabled={ocupado || faltaMidia > 0}
               onClick={() => void agendar(false)}
             >
-              {ocupado ? 'Salvando…' : 'Agendar'}
+              {ocupado ? 'Salvando…' : modo==='assistida' ? 'Programar lembrete' : 'Agendar'}
             </Botao>
-            <Botao disabled={ocupado || faltaMidia > 0} onClick={() => void agendar(true)}>
-              Postar agora
-            </Botao>
+            {modo!=='assistida'&&<Botao disabled={ocupado || faltaMidia > 0} onClick={() => void agendar(true)}>Postar agora</Botao>}
             {/* APAGAR.
                 Ate a 0073 nao existia: dava para criar peca e nunca desfazer,
                 e a dona ficou com tres rascunhos presos na conta. Fica por
@@ -516,23 +535,16 @@ export function Compositor({
               </Botao>
             ) : (
               <div className="ml-auto flex flex-wrap items-center gap-2">
-                <span className="legenda">apagar não tem desfazer.</span>
+                <span className="legenda">{modo==='assistida'?'Cancelar preparação e lembrete?':'apagar não tem desfazer.'}</span>
                 <Botao
                   variante="primario"
                   tamanho="pequeno"
                   disabled={ocupado}
                   onClick={() => void apagar()}
                 >
-                  {ocupado ? 'Apagando…' : 'Apagar mesmo'}
+                  {ocupado ? 'Salvando…' : modo==='assistida' ? 'Cancelar mesmo' : 'Apagar mesmo'}
                 </Botao>
-                <Botao
-                  variante="texto"
-                  tamanho="pequeno"
-                  disabled={ocupado}
-                  onClick={() => void cancelar()}
-                >
-                  Só parar de tentar
-                </Botao>
+                {modo!=='assistida'&&<Botao variante="texto" tamanho="pequeno" disabled={ocupado} onClick={() => void cancelar()}>Só parar de tentar</Botao>}
                 <Botao variante="texto" tamanho="pequeno" onClick={() => setConfirmando(false)}>
                   Deixa
                 </Botao>

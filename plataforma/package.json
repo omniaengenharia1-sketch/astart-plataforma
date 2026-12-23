@@ -39,9 +39,14 @@
     "comercial": "node comercial.mjs",
     "tipografia": "node tipografia.mjs",
     "versao": "node versao.mjs",
-    "contrato": "node contrato.mjs"
+    "contrato": "node contrato.mjs",
+    "predev": "node preparar-audio.mjs",
+    "prebuild": "node preparar-audio.mjs",
+    "prebuild:exemplo": "node preparar-audio.mjs"
   },
   "dependencies": {
+    "@ffmpeg/core": "0.12.10",
+    "@ffmpeg/ffmpeg": "0.12.15",
     "@supabase/supabase-js": "^2.117.3",
     "fflate": "^0.8.2",
     "react": "^18.3.1",

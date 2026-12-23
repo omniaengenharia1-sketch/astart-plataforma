@@ -1,0 +1,4 @@
+Conversor local de áudio/vídeo: ffmpeg.wasm @ffmpeg/core 0.12.10 (GPL-2.0-or-later), @ffmpeg/ffmpeg 0.12.15 (MIT), Copyright Jerome Wu and ffmpeg.wasm contributors.
+O núcleo WebAssembly é fornecido sem modificações, dividido apenas para transporte em dois arquivos. Código-fonte e instruções de compilação dos componentes na distribuição upstream: https://github.com/ffmpegwasm/ffmpeg.wasm/tree/c3a763857c5e615ae8674715ad5e4f63ff469e9d (tag v0.12.10; scripts e fontes upstream).
+FFmpeg e suas bibliotecas: https://ffmpeg.org/legal.html
+Texto GPL-2.0: GPL-2.txt.
