@@ -9,3 +9,6 @@ dist-exemplo/
 # e cache do emulador do Cloudflare Pages (`npx wrangler pages dev dist`).
 .prerender/
 .wrangler/
+
+# Conversor gerado no build, não comitar binários.
+public/audio-core/

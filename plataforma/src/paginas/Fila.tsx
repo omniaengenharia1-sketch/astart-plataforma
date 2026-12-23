@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bloco, Fita, Marca } from '../componentes/Bloco';
+import { PainelAssistidas } from '../componentes/RecursosPublicacao';
 import { EditarPublicacaoAgendada } from '../componentes/EditarPublicacaoAgendada';
 import { Botao } from '../componentes/Botao';
 import { Carregando, Falhou, Vazio } from '../componentes/Estado';
@@ -117,6 +118,7 @@ export function Fila() {
         <Bloco rotulo="No ar (2 dias)" destaque={String(noAr.length)} />
       </div>
 
+      <PainelAssistidas />
       {fila.length === 0 ? (
         <Vazio
           titulo="Fila vazia."

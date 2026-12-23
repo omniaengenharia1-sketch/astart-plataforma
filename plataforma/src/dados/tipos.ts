@@ -402,6 +402,7 @@ export interface PecaNoMes {
   dia: string;
   hora: string;
   statusPublicacao: StatusPublicacao;
+  assistidaEstado?: import('./assistida').EstadoAssistido;
   estadoAprovacao: EstadoAprovacao;
   erro: string | null;
   contas: string[];

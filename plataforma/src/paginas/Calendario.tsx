@@ -10,6 +10,8 @@ import {
 import { diaMes, plural } from '../formato';
 import { EditarPublicacaoAgendada } from '../componentes/EditarPublicacaoAgendada';
 import { Compositor } from '../componentes/Compositor';
+import { listarAssistidas, ROTULO_ASSISTIDO } from '../dados/assistida';
+import { PainelAssistidas } from '../componentes/RecursosPublicacao';
 import { MidiaDaPecaPainel } from '../componentes/MidiaDaPeca';
 import { PainelSaudeDoToken } from '../componentes/SaudeDoTokenMeta';
 import type {
@@ -267,6 +269,7 @@ function porExtensoMes(mes: string): string {
  * aprovação: peça no ar já não está esperando ninguém.
  */
 function selo(p: PecaNoMes, equipe: boolean): { texto: string; forte: boolean } {
+  if (p.assistidaEstado) return { texto: ROTULO_ASSISTIDO[p.assistidaEstado], forte: p.assistidaEstado==='pendente' };
   if (p.statusPublicacao === 'publicado') return { texto: 'no ar', forte: false };
   // Saiu numa conta e falhou na outra: pede olho, e por isso vem forte. Antes
   // este caso nao existia na lista e a peca aparecia como "rascunho".
@@ -331,7 +334,8 @@ function Chip({
       {aberta && equipe && p.statusPublicacao === 'agendado' && (
         <EditarPublicacaoAgendada id={p.id} aoSalvar={aoMudar ?? (() => {})} />
       )}
-      {aberta && clienteId && (
+      {aberta && p.assistidaEstado && equipe && <PainelAssistidas postId={p.id} clienteId={clienteId} aoMudar={aoMudar} />}
+      {aberta && clienteId && (!p.assistidaEstado || p.assistidaEstado==='rascunho') && (
         <MidiaDaPecaPainel
           peca={p}
           clienteId={clienteId}
@@ -371,11 +375,17 @@ export function Calendario({ clienteId, equipe }: { clienteId: string; equipe: b
   const carregar = useCallback(async () => {
     setErro(null);
     try {
-      setDados(await calendarioDoCliente(clienteId, mes));
+      const d=await calendarioDoCliente(clienteId,mes);
+      // Failure of a newly deployed optional module must not break the existing calendar.
+      if(equipe){
+        const assistidas=await listarAssistidas(clienteId).catch(()=>[]);
+        const estados=new Map(assistidas.map(a=>[a.id,a.estado]));
+        setDados({...d,pecas:d.pecas.map(p=>({...p,assistidaEstado:estados.get(p.id)}))});
+      }else setDados(d);
     } catch (x) {
       setErro(x instanceof Error ? x.message : 'Não consegui abrir o mês.');
     }
-  }, [clienteId, mes]);
+  }, [clienteId, mes, equipe]);
 
   useEffect(() => {
     void carregar();
@@ -445,7 +455,7 @@ export function Calendario({ clienteId, equipe }: { clienteId: string; equipe: b
 
   const prontas = dados.pecas.filter(
     (p) =>
-      p.itemId !== null &&
+      !p.assistidaEstado && p.itemId !== null &&
       (p.estadoAprovacao === 'produzindo' || p.estadoAprovacao === 'com_ajustes') &&
       p.statusPublicacao !== 'publicado',
   );

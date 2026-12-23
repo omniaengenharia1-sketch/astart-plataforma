@@ -1,0 +1,62 @@
+name: Validar publicação assistida sem produção
+on:
+  pull_request:
+    paths:
+      - 'plataforma/**'
+      - 'supabase/migrations/**'
+      - 'supabase/tests/**'
+      - '.github/workflows/validar-publicacao-assistida.yml'
+permissions:
+  contents: read
+jobs:
+  testar-sql:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_USER: postgres
+        ports: ['5444:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - run: bash supabase/tests/rodar.sh
+        env:
+          PGHOST: localhost
+          PGPORT: '5444'
+          PGUSER: postgres
+  testar-telas-e-mix:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: plataforma
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: npx playwright-core install --with-deps chromium
+      - run: npm run build:exemplo
+        env:
+          VITE_SUPABASE_URL: ''
+          VITE_SUPABASE_PUBLISHABLE_KEY: ''
+          VITE_SUPABASE_ANON_KEY: ''
+      - name: Compositor existente e Story assistido
+        run: |
+          mkdir -p tiros
+          npm run preview -- --host 127.0.0.1 --port 4178 &
+          P=$!
+          trap 'kill "$P" || true' EXIT
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4178/ >/dev/null && break; sleep 1; done
+          BASE=http://127.0.0.1:4178 npm run compositor
+          BASE=http://127.0.0.1:4178 node assistida.mjs
+      - name: MP4 e áudio de verdade
+        run: node assistida-audio.mjs
+        env:
+          VITE_SUPABASE_URL: ''
+          VITE_SUPABASE_PUBLISHABLE_KEY: ''
+          VITE_SUPABASE_ANON_KEY: ''

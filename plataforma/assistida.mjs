@@ -1,0 +1,30 @@
+import { abrirNavegador } from './navegador.mjs';
+import assert from 'node:assert/strict';
+const BASE=process.env.BASE??'http://127.0.0.1:4178';
+const JPG=Buffer.from('/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwcJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPDs0NDP/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAX/xAAVEAEBAAAAAAAAAAAAAAAAAAAAAf/EABUBAQEAAAAAAAAAAAAAAAAAAAAB/8QAFREBAQAAAAAAAAAAAAAAAAAAAAH/2gAMAwEAAhEDEQA/AJQA/9k=','base64');
+const browser=await abrirNavegador();
+try{
+ const p=await browser.newPage({viewport:{width:390,height:844}});
+ const erros=[];p.on('pageerror',e=>erros.push(e.message));
+ await p.goto(BASE);await p.getByText('entrar como direção').click();await p.goto(BASE+'/clientes/exemplo-mor/calendario');
+ await p.getByRole('button',{name:'Conectar conta'}).click();await p.getByRole('button',{name:'Ligar o Instagram'}).first().click();
+ await p.getByRole('button',{name:'Nova publicação'}).click();await p.getByRole('button',{name:'Story',exact:true}).click();
+ await p.getByRole('radio',{name:'Finalizar no Instagram'}).check();
+ await p.getByLabel('Nome interno').fill('Story teste assistido');
+ await p.getByLabel('Link da matéria').fill('javascript:alert(1)');
+ assert(await p.getByRole('button',{name:'Criar rascunho'}).isDisabled(),'URL perigosa não deve permitir rascunho');
+ await p.getByLabel('Link da matéria').fill('https://example.test/materia');
+ await p.getByLabel('Texto da figurinha').fill('Leia a matéria');
+ await p.getByRole('button',{name:'Criar rascunho'}).click();
+ assert.equal(await p.getByRole('button',{name:'Postar agora'}).count(),0);
+ await p.locator('input[type=file]').first().setInputFiles({name:'story.jpg',mimeType:'image/jpeg',buffer:JPG});
+ await p.getByRole('button',{name:'Programar lembrete'}).waitFor();
+ await p.waitForFunction(()=>[...document.querySelectorAll('button')].some(x=>x.textContent.trim()==='Programar lembrete'&&!x.disabled));
+ await p.getByRole('button',{name:'Programar lembrete'}).click();
+ await p.getByText(/A publicação precisa ser finalizada no Instagram/).waitFor();
+ await p.getByRole('button',{name:'Fechar'}).last().click();
+ await p.getByRole('link',{name:'Fila',exact:true}).click();await p.getByText('Story teste assistido',{exact:true}).waitFor();
+ assert.equal(await p.getByText('aguardando finalização',{exact:true}).count(),1);
+ assert.deepEqual(erros,[]);
+ console.log('OK fluxo assistido, sem botão de publicar automaticamente, e fila pendente');
+}catch(e){console.error(e);process.exitCode=1;}finally{await browser.close();}
