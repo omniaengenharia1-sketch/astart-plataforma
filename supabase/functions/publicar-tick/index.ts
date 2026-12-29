@@ -125,9 +125,10 @@ async function carregarContexto(
 ): Promise<{ post: Post; midias: PostMidia[]; ctx: ContextoConta; adaptador: AdaptadorPlataforma }> {
   const { data: post, error: erroPost } = await sb
     .from('posts')
-    // Uma linha so: o supabase-js LE este literal para inferir o tipo da
-    // resposta, e a string montada com `+` vira `GenericStringError`.
-    .select('id, cliente_id, titulo_interno, tipo, legenda, hashtags, hashtags_no_comentario, primeiro_comentario, agendado_para, status, meta_opcoes')
+    // A esteira de funções pode anteceder as migrations: um campo opcional
+    // novo não pode bloquear posts agendados durante essa janela de deploy.
+    // A tabela posts não contém tokens (estes ficam no Vault).
+    .select('*')
     .eq('id', alvo.post_id)
     .single();
 

@@ -1,5 +1,7 @@
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
+import { assertEquals, assertThrows } from 'jsr:@std/assert@1';
+const test = Deno.test;
+const assert = { equal: assertEquals, deepEqual: assertEquals, throws: assertThrows };
+Deno.env.set('META_API_VERSION', 'v26.0');
 import { parametrosInstagram, validarOpcoesMeta } from './opcoes.ts';
 test('reel cover is separate from video, with feed and name',()=> {
  assert.deepEqual(parametrosInstagram('reel',{capa_caminho:'c/p/capa.jpg',feed:false,audio_nome:'Original'},'https://signed.example/cover'),{cover_url:'https://signed.example/cover',share_to_feed:'false',audio_name:'Original'});
