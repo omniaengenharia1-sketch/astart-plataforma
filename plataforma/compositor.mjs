@@ -117,26 +117,19 @@ cobrar(
   'um canal ja vem marcado: quem tem um perfil so nao precisa marcar nada',
 );
 
-// --- carrossel com video e recusado NO ANEXO (0056) ------------------------
-await p.getByLabel('Nome interno').fill('Carrossel de teste');
+// --- carrossel misto no Instagram; o vídeo não conta como Reel --
+await p.getByLabel('Nome interno').fill('Carrossel misto de teste');
 await p.getByRole('button', { name: 'Carrossel' }).click();
 await p.getByRole('button', { name: 'Criar rascunho' }).click();
 await p.waitForTimeout(800);
+cobrar((await p.locator('input[type=file]').first().getAttribute('accept')).includes('video/*'),'carrossel Instagram oferece vídeo');
 await p.locator('input[type=file]').first().setInputFiles(video('clipe.mp4'));
 await p.waitForTimeout(800);
-const recusa = await painel();
-cobrar(
-  /limitacao nossa/i.test(recusa) && /nao da Meta/i.test(recusa),
-  'carrossel com video e recusado no anexo, dizendo que a limitacao e NOSSA',
-);
-// A frase inteira, nao so a palavra "Reel": "Reel" aparece tambem no chip do
-// formato, entao a versao curta desta verificacao passava mesmo com a recusa
-// ausente. Verificacao que nao morde e pior que verificacao nenhuma — ela da
-// confianca.
-cobrar(
-  /ou um Reel para o video/i.test(recusa),
-  'e a recusa diz o que fazer em vez de so dizer que nao pode',
-);
+cobrar(await p.getByRole('button',{name:'Tirar arquivo 1'}).count()===1,'o vídeo fica como primeiro arquivo');
+cobrar(await p.getByRole('button',{name:'Agendar'}).isDisabled(),'um arquivo não fecha carrossel');
+await p.locator('input[type=file]').first().setInputFiles(foto('segunda.jpg'));
+await p.waitForTimeout(800);
+cobrar(!(await p.getByRole('button',{name:'Agendar'}).isDisabled()),'vídeo + foto completam carrossel');
 
 // --- e o caminho que funciona ---------------------------------------------
 await p.getByRole('button', { name: 'Fechar' }).first().click();

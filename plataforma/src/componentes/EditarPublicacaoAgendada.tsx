@@ -4,6 +4,8 @@ import { editarPublicacaoAgendada, publicacao } from '../dados/api';
 import type { Publicacao } from '../dados/tipos';
 import { Botao } from './Botao';
 import { Campo, Entrada } from './Campo';
+import { OpcoesMeta } from './OpcoesMeta';
+import { contasDoCliente } from '../dados/api';
 
 function horarioLocal(iso: string, fuso: string) {
   const partes = new Intl.DateTimeFormat('en-CA', {
@@ -23,6 +25,8 @@ export function EditarPublicacaoAgendada({ id, aoSalvar }: { id: string; aoSalva
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState('');
   const [salvo, setSalvo] = useState(false);
+  const [temInstagram,setTemInstagram]=useState(false);
+  const [metaPendente,setMetaPendente]=useState(false);
 
   if (sessao.tipo !== 'equipe' || !['admin', 'operacao'].includes(sessao.perfil.papel)) return null;
 
@@ -38,6 +42,7 @@ export function EditarPublicacaoAgendada({ id, aoSalvar }: { id: string; aoSalva
       const local = horarioLocal(atual.quando, atual.fusoHorario ?? 'America/Sao_Paulo');
       setOriginal(local);
       setQuando(local);
+      setTemInstagram((await contasDoCliente(atual.clienteId)).some(c=>c.plataforma==='instagram'&&atual.contas.includes(c.id)));
       setPost(atual);
     } catch (x) {
       setErro(x instanceof Error ? x.message : 'Não consegui abrir a publicação.');
@@ -90,12 +95,13 @@ export function EditarPublicacaoAgendada({ id, aoSalvar }: { id: string; aoSalva
               <Entrada id={`${campos}-quando`} type="datetime-local" required value={quando}
                 onChange={(e) => setQuando(e.target.value)} />
             </Campo>
+            {temInstagram&&<OpcoesMeta postId={post.id} clienteId={post.clienteId} tipo={post.tipo} travado={ocupado} aoPendente={setMetaPendente}/>}
             <div className="flex flex-wrap items-center gap-2">
-              <Botao type="submit" variante="primario" tamanho="pequeno" disabled={!post.titulo.trim()}>
+              <Botao type="submit" variante="primario" tamanho="pequeno" disabled={!post.titulo.trim()||metaPendente}>
                 {ocupado ? 'Salvando…' : 'Salvar alterações'}
               </Botao>
               <Botao type="button" variante="texto" tamanho="pequeno"
-                onClick={() => { setPost(null); setErro(''); }}>
+                onClick={() => { setPost(null); setErro(''); setMetaPendente(false); }}>
                 Descartar alterações
               </Botao>
             </div>

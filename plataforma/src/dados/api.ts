@@ -817,7 +817,7 @@ export async function contasDoCliente(clienteId: string): Promise<ContaSocial[]>
  * hora de publicar — de madrugada, com o cliente sem receber nada.
  */
 export async function canaisDoCliente(clienteId: string): Promise<Canal[]> {
-  if (!sb) return canaisDoClienteExemplo(clienteId);
+  if (!sb) return canaisDoClienteExemplo(clienteId).map(canal => canal.plataforma === 'facebook' && canal.tipo === 'carrossel' ? {...canal, natureza: 'imagem'} : canal);
   const { data, error } = await sb.rpc('canais_do_cliente', { p_cliente: clienteId });
   if (error) throw new FalhaDados(`Nao consegui ler os canais: ${error.message}`);
   return (data as Canal[] | null) ?? [];

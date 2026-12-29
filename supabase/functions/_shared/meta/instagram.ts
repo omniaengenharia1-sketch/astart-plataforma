@@ -1,3 +1,4 @@
+import { parametrosInstagram } from './opcoes.ts';
 import { chamarGraph, type RegistroChamada } from '../graph.ts';
 import { erroPermanente, FalhaPasso } from '../erros.ts';
 import type {
@@ -98,6 +99,49 @@ function exigirId(dados: { id?: string } | null, operacao: string): string {
   return dados.id;
 }
 
+// Marcador interno, nunca enviado ao Graph. Os IDs dos filhos são persistidos
+// entre ticks: só o container pai pode chegar ao passo de publicar.
+export const CARROSSEL_FILHOS = 'ig-carrossel-filhos';
+async function criarFilho(ctx: ContextoConta, m: MidiaEntrada): Promise<{id:string;registro:RegistroChamada}> {
+  const igUserId=exigirIgUserId(ctx);
+  const {dados,registro}=await chamarGraph<{id:string}>({
+    metodo:'POST',caminho:`${igUserId}/media`,token:ctx.access_token,operacao:'ig.criar_filho_carrossel',
+    corpo:ehVideo(m.mime)
+      ? {media_type:'VIDEO',video_url:m.url,is_carousel_item:'true'}
+      : {image_url:m.url,is_carousel_item:'true'},
+  });
+  return {id:exigirId(dados,'ig.criar_filho_carrossel'),registro};
+}
+async function criarPai(ctx:ContextoConta, entrada:EntradaContainer, filhos:string[]):Promise<ResultadoContainer>{
+  const {dados,registro}=await chamarGraph<{id:string}>({
+    metodo:'POST',caminho:`${exigirIgUserId(ctx)}/media`,token:ctx.access_token,operacao:'ig.criar_container_carrossel',
+    corpo:{media_type:'CAROUSEL',children:filhos.join(','),caption:entrada.legenda||undefined,...parametrosInstagram('carrossel',entrada.opcoesMeta)},
+  });
+  return {containerId:exigirId(dados,'ig.criar_container_carrossel'),aguardarProcessamento:true,children:filhos,registros:[registro]};
+}
+/** Avança um filho por vez. Se a confirmação de criação se perder,
+ * um filho órfão expira — nunca repetimos o ato de publicar. */
+export async function avancarCarrosselMisto(ctx:ContextoConta,entrada:EntradaContainer,filhos:string[]):Promise<ResultadoContainer>{
+  conferirMidias('carrossel',entrada.midias);
+  const ordenadas=[...entrada.midias].sort((a,b)=>a.ordem-b.ordem);
+  if(!filhos.length||filhos.length>ordenadas.length||filhos.some(id=>!/^\d+$/.test(id))) throw new FalhaPasso(erroPermanente('carrossel_filhos_invalidos','IDs dos arquivos do carrossel inválidos.'));
+  const registros:RegistroChamada[]=[];
+  const ultimo=ordenadas[filhos.length-1]!;
+  // Fotos não têm processamento assíncrono. Vídeos só avançam após FINISHED.
+  if(ehVideo(ultimo.mime)){
+    const status=await adaptadorInstagram.verificarContainer(ctx,filhos[filhos.length-1]!);
+    registros.push(...status.registros);
+    if(status.estado==='erro'||status.estado==='publicado')throw new FalhaPasso(erroPermanente('carrossel_filho_recusado','A Meta recusou um vídeo do carrossel antes da publicação.'));
+    if(status.estado!=='pronto')return {containerId:CARROSSEL_FILHOS,aguardarProcessamento:true,children:filhos,registros};
+  }
+  if(filhos.length<ordenadas.length){
+    const proximo=await criarFilho(ctx,ordenadas[filhos.length]!);
+    return {containerId:CARROSSEL_FILHOS,aguardarProcessamento:true,children:[...filhos,proximo.id],registros:[...registros,proximo.registro]};
+  }
+  const pai=await criarPai(ctx,entrada,filhos);
+  return {...pai,registros:[...registros,...pai.registros]};
+}
+
 export const adaptadorInstagram: AdaptadorPlataforma = {
   plataforma: 'instagram',
 
@@ -121,9 +165,15 @@ export const adaptadorInstagram: AdaptadorPlataforma = {
     conferirMidias(entrada.tipo, entrada.midias);
 
     const legenda = entrada.legenda || undefined;
+    const extras = parametrosInstagram(entrada.tipo, entrada.opcoesMeta, entrada.capaUrl);
+    if (entrada.opcoesMeta?.quadro_ms !== undefined && entrada.midias[0]?.duracao_segundos != null && entrada.opcoesMeta.quadro_ms >= entrada.midias[0].duracao_segundos * 1000) throw new FalhaPasso(erroPermanente('quadro_invalido', 'O quadro escolhido fica fora do vídeo.'));
     const ordenadas = [...entrada.midias].sort((a, b) => a.ordem - b.ordem);
 
     if (entrada.tipo === 'carrossel') {
+      if(ordenadas.some(m=>ehVideo(m.mime))){
+        const primeiro=await criarFilho(ctx,ordenadas[0]!);
+        return {containerId:CARROSSEL_FILHOS,aguardarProcessamento:true,children:[primeiro.id],registros:[primeiro.registro]};
+      }
       const registros: RegistroChamada[] = [];
       const filhos: string[] = [];
 
@@ -147,7 +197,7 @@ export const adaptadorInstagram: AdaptadorPlataforma = {
         caminho: `${igUserId}/media`,
         token: ctx.access_token,
         operacao: 'ig.criar_container_carrossel',
-        corpo: { media_type: 'CAROUSEL', children: filhos.join(','), caption: legenda },
+        corpo: { media_type: 'CAROUSEL', children: filhos.join(','), caption: legenda, ...extras },
       });
       registros.push(registro);
 
@@ -169,7 +219,7 @@ export const adaptadorInstagram: AdaptadorPlataforma = {
         caminho: `${igUserId}/media`,
         token: ctx.access_token,
         operacao: 'ig.criar_container_reel',
-        corpo: { media_type: 'REELS', video_url: midia.url, caption: legenda },
+        corpo: { media_type: 'REELS', video_url: midia.url, caption: legenda, ...extras },
       });
 
       // Video SEMPRE processa. Sem isto o `media_publish` sai antes da hora e a
@@ -191,8 +241,8 @@ export const adaptadorInstagram: AdaptadorPlataforma = {
         // Story nao leva legenda: a Meta descarta o campo. Mandar seria sujar o
         // log com um parametro que nao faz nada.
         corpo: video
-          ? { media_type: 'STORIES', video_url: midia.url }
-          : { media_type: 'STORIES', image_url: midia.url },
+          ? { media_type: 'STORIES', video_url: midia.url, ...extras }
+          : { media_type: 'STORIES', image_url: midia.url, ...extras },
       });
 
       return {
@@ -207,7 +257,7 @@ export const adaptadorInstagram: AdaptadorPlataforma = {
       caminho: `${igUserId}/media`,
       token: ctx.access_token,
       operacao: 'ig.criar_container_imagem',
-      corpo: { image_url: midia.url, caption: legenda },
+      corpo: { image_url: midia.url, caption: legenda, ...extras },
     });
 
     // Imagem nao passa por processamento assincrono: ja nasce pronta.

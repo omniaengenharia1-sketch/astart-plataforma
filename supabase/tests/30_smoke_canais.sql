@@ -22,30 +22,30 @@ returns void language plpgsql as $$
 begin if p_ok is not true then raise exception 'FALHOU: %', p_oque; end if; end $$;
 
 insert into auth.users (id, email) values
-  ('10000000-0000-0000-0000-000000000001', 'direcao@astartstudio.com.br');
+  ('10000000-0000-0000-0000-000000000001', 'direcao@example.invalid');
 insert into public.perfis (user_id, nome, papel, ativo, email) values
-  ('10000000-0000-0000-0000-000000000001', 'Direcao', 'admin', true, 'direcao@astartstudio.com.br');
+  ('10000000-0000-0000-0000-000000000001', 'Direcao', 'admin', true, 'direcao@example.invalid');
 
 insert into public.clientes (id, nome, slug, fuso_horario) values
-  ('20000000-0000-0000-0000-000000000001', 'Padaria Aurora', 'padaria-aurora', 'America/Sao_Paulo');
+  ('20000000-0000-0000-0000-000000000001', 'Cliente fictício', 'cliente-ficticio', 'America/Sao_Paulo');
 
 insert into public.cliente_servicos (cliente_id, servico_id, formato, valor_centavos, dia_vencimento, inicio)
 select c.id, s.id, 'recorrente', 280000, 10, current_date
   from public.clientes c, public.servicos s
- where s.chave = 'gestao_digital' and c.slug = 'padaria-aurora';
+ where s.chave = 'gestao_digital' and c.slug = 'cliente-ficticio';
 
 -- Quatro contas, uma para cada estado que a regra tem de distinguir.
 insert into public.contas_sociais
   (id, cliente_id, plataforma, nome_exibicao, ig_user_id, page_id, ativo, acesso_parceiro)
 values
   ('30000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001',
-   'instagram', 'aurora.boa',      '1784140000001', '1010', true,  'concedido'),
+   'instagram', 'exemplo.boa',      '1784140000001', '1010', true,  'concedido'),
   ('30000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000001',
-   'facebook',  'Padaria Aurora',  null,            '1011', true,  'concedido'),
+   'facebook',  'Cliente fictício',  null,            '1011', true,  'concedido'),
   ('30000000-0000-0000-0000-000000000003', '20000000-0000-0000-0000-000000000001',
-   'instagram', 'aurora.desligada','1784140000003', '1012', false, 'concedido'),
+   'instagram', 'exemplo.desligada','1784140000003', '1012', false, 'concedido'),
   ('30000000-0000-0000-0000-000000000004', '20000000-0000-0000-0000-000000000001',
-   'instagram', 'aurora.expirada', '1784140000004', '1013', true,  'expirado');
+   'instagram', 'exemplo.expirada', '1784140000004', '1013', true,  'expirado');
 
 -- ---------------------------------------------------------------------------
 -- 1, 2 e 3. A lista de canais
@@ -64,7 +64,7 @@ begin
   -- A conta boa publica nos quatro.
   perform public.afirma(
     (select count(*) from jsonb_array_elements(v) x
-      where x->>'conta' = 'aurora.boa' and (x->>'publicavel')::boolean) = 4,
+      where x->>'conta' = 'exemplo.boa' and (x->>'publicavel')::boolean) = 4,
     'a conta boa de Instagram publica nos quatro formatos'
   );
 
@@ -100,14 +100,14 @@ begin
   -- 3. Cada estado ruim tem a SUA frase. Uma mensagem genérica mandaria a
   -- pessoa conferir tudo em vez de a coisa certa.
   select x into v_c from jsonb_array_elements(v) x
-   where x->>'conta' = 'aurora.desligada' limit 1;
+   where x->>'conta' = 'exemplo.desligada' limit 1;
   perform public.afirma(
     position('desligada' in (v_c->>'motivo')) > 0,
     'conta desligada diz que esta desligada'
   );
 
   select x into v_c from jsonb_array_elements(v) x
-   where x->>'conta' = 'aurora.expirada' limit 1;
+   where x->>'conta' = 'exemplo.expirada' limit 1;
   perform public.afirma(
     position('acesso de parceiro' in (v_c->>'motivo')) > 0
       and position('expirado' in (v_c->>'motivo')) > 0,
@@ -116,12 +116,12 @@ begin
 
   -- A tela escreve o limite embaixo do chip, e ele vem na mesma resposta.
   select x into v_c from jsonb_array_elements(v) x
-   where x->>'conta' = 'aurora.boa' and x->>'tipo' = 'carrossel' limit 1;
+   where x->>'conta' = 'exemplo.boa' and x->>'tipo' = 'carrossel' limit 1;
   perform public.afirma((v_c->>'minimo')::int = 2, 'o chip de carrossel sabe que pede 2');
   perform public.afirma((v_c->>'maximo')::int = 10, 'e no maximo 10');
   perform public.afirma(
-    v_c->>'natureza' = 'imagem',
-    'e que aceita so imagem (0056) — a tela nao pode prometer video'
+    v_c->>'natureza' = 'imagem_ou_video',
+    'Instagram aceita foto ou vídeo no carrossel'
   );
 
   -- Canal publicavel vem antes do recusado: a pessoa escolhe entre o que
@@ -151,7 +151,7 @@ begin
     -- 'protocolo' desde a 0072: a Pagina publica foto, o que falta e o
     -- envio de video. O nome da conta continua sendo cobrado, que e a
     -- parte que faz a mensagem servir para alguem.
-    ok := position('protocolo' in sqlerrm) > 0 and position('Padaria Aurora' in sqlerrm) > 0;
+    ok := position('protocolo' in sqlerrm) > 0 and position('Cliente fictício' in sqlerrm) > 0;
   end;
   perform public.afirma(ok, 'reel no Facebook e recusado, dizendo em qual conta');
 
@@ -214,7 +214,7 @@ begin
     ok := false;
   exception when others then
     ok := position('acesso de parceiro' in sqlerrm) > 0
-      and position('aurora.boa' in sqlerrm) > 0;
+      and position('exemplo.boa' in sqlerrm) > 0;
   end;
   perform public.afirma(
     ok,
@@ -240,7 +240,7 @@ begin
   perform set_config('teste.uid', '10000000-0000-0000-0000-000000000001', false);
 
   v_post := (public.criar_publicacao(
-    '20000000-0000-0000-0000-000000000001', 'Carrossel de teste', 'carrossel')->>'id')::uuid;
+    '20000000-0000-0000-0000-000000000001', 'Carrossel de teste', 'carrossel', p_contas => array['30000000-0000-0000-0000-000000000002']::uuid[])->>'id')::uuid;
 
   begin
     perform public.registrar_midia_post(
@@ -251,11 +251,9 @@ begin
   exception when others then
     -- A mensagem tem de dizer que a limitacao e NOSSA e o que fazer, senao a
     -- pessoa acha defeito: ela acabou de ver carrossel com video no Instagram.
-    ok := position('limitação nossa' in sqlerrm) > 0
-      and position('não da Meta' in sqlerrm) > 0
-      and position('Reel' in sqlerrm) > 0;
+    ok := position('apenas destinos Instagram' in sqlerrm) > 0;
   end;
-  perform public.afirma(ok, 'carrossel com video e recusado no anexo, explicando de quem e a limitacao');
+  perform public.afirma(ok, 'carrossel Facebook recusa vídeo no anexo');
 
   -- E a foto entra.
   perform public.registrar_midia_post(
@@ -266,6 +264,12 @@ begin
     (select count(*) from public.post_midias where post_id = v_post) = 1,
     'foto JPG entra no carrossel'
   );
+
+  v_post := (public.criar_publicacao(
+    '20000000-0000-0000-0000-000000000001','Carrossel IG misto','carrossel', p_contas=>array['30000000-0000-0000-0000-000000000001']::uuid[])->>'id')::uuid;
+  perform public.registrar_midia_post(v_post,'20000000-0000-0000-0000-000000000001/'||v_post||'/foto.jpg','image/jpeg');
+  perform public.registrar_midia_post(v_post,'20000000-0000-0000-0000-000000000001/'||v_post||'/video.mp4','video/mp4');
+  perform public.afirma((select count(*) from public.post_midias where post_id=v_post)=2,'carrossel Instagram misto aceita os dois arquivos');
 
   -- Reel com video continua funcionando: a regra e so do carrossel.
   v_post := (public.criar_publicacao(

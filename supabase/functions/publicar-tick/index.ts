@@ -1,3 +1,4 @@
+import { idReelFacebook } from '../_shared/meta/facebook-reel.ts';
 // =============================================================================
 // publicar-tick — worker stateless disparado por pg_cron a cada minuto.
 //
@@ -14,7 +15,7 @@
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2';
 
 import { adaptadorFacebook } from '../_shared/meta/facebook.ts';
-import { adaptadorInstagram } from '../_shared/meta/instagram.ts';
+import { adaptadorInstagram, avancarCarrosselMisto, CARROSSEL_FILHOS } from '../_shared/meta/instagram.ts';
 import { FalhaMeta } from '../_shared/graph.ts';
 import { type ErroClassificado, erroPermanente, erroTransitorio, FalhaPasso } from '../_shared/erros.ts';
 import { alertar, registrarChamadas, registrarEvento } from '../_shared/eventos.ts';
@@ -124,9 +125,10 @@ async function carregarContexto(
 ): Promise<{ post: Post; midias: PostMidia[]; ctx: ContextoConta; adaptador: AdaptadorPlataforma }> {
   const { data: post, error: erroPost } = await sb
     .from('posts')
-    // Uma linha so: o supabase-js LE este literal para inferir o tipo da
-    // resposta, e a string montada com `+` vira `GenericStringError`.
-    .select('id, cliente_id, titulo_interno, tipo, legenda, hashtags, hashtags_no_comentario, primeiro_comentario, agendado_para, status')
+    // A esteira de funções pode anteceder as migrations: um campo opcional
+    // novo não pode bloquear posts agendados durante essa janela de deploy.
+    // A tabela posts não contém tokens (estes ficam no Vault).
+    .select('*')
     .eq('id', alvo.post_id)
     .single();
 
@@ -343,10 +345,23 @@ async function passoCriarContainer(
     ttl_url_segundos: TTL_URL_ASSINADA,
   });
 
+  let capaUrl: string | undefined;
+  const opcoesMeta = ctx.plataforma === 'instagram' ? post.meta_opcoes : undefined;
+  if(opcoesMeta && ['teste','parceria_paga','patrocinadores','gerado_ia','enquete','enquete_aberta','incentivo_comentario','produtos'].some(k=>Object.hasOwn(opcoesMeta,k))) throw new FalhaPasso(erroPermanente('opcao_meta_nao_homologada','Este recurso ainda precisa de validação na conta Meta.'));
+  if (opcoesMeta?.capa_caminho) {
+    const prefixo = `${post.cliente_id}/${post.id}/capa-`;
+    if (post.tipo !== 'reel' || !opcoesMeta.capa_caminho.startsWith(prefixo) || !/^[0-9a-f-]{36}\.jpg$/.test(opcoesMeta.capa_caminho.slice(prefixo.length))) {
+      throw new FalhaPasso(erroPermanente('capa_invalida','A capa não pertence a esta publicação.'));
+    }
+    const {data,error} = await sb.storage.from('midias-posts').createSignedUrl(opcoesMeta.capa_caminho,TTL_URL_ASSINADA);
+    if(error || !data?.signedUrl) throw new FalhaPasso(erroPermanente('capa_inacessivel','A imagem de capa não está acessível.'));
+    capaUrl = data.signedUrl;
+  }
   const resultado = await adaptador.criarContainer(ctx, {
     tipo: post.tipo,
     legenda: legendaFinal(post),
     midias: entradas,
+    opcoesMeta, capaUrl,
   });
 
   await registrarChamadas(sb, alvo.id, resultado.registros);
@@ -383,12 +398,24 @@ async function passoVerificarContainer(
     );
   }
 
-  const { ctx, adaptador } = await carregarContexto(sb, alvo);
+  const { post, midias, ctx, adaptador } = await carregarContexto(sb, alvo);
 
   if (dryRun) {
     return { alvo_id: alvo.id, post_id: alvo.post_id, de: alvo.estado, para: alvo.estado, nota: 'dry_run' };
   }
 
+  if(alvo.container_id===CARROSSEL_FILHOS){
+    if(ctx.plataforma!=='instagram'||post.tipo!=='carrossel')throw new FalhaPasso(erroPermanente('carrossel_incompativel','Carrossel misto precisa de uma conta Instagram.'));
+    const criadoEm=await instanteDoEvento(sb,alvo.id,'container_criado');
+    if(criadoEm&&Date.now()-criadoEm.getTime()>IDADE_MAX_CONTAINER_MS)throw new FalhaPasso(erroPermanente('carrossel_demorou','A Meta não terminou de processar o carrossel dentro do prazo.'));
+    const resultado=await avancarCarrosselMisto(ctx,{tipo:'carrossel',legenda:legendaFinal(post),midias:await urlsAssinadas(sb,midias),opcoesMeta:post.meta_opcoes},alvo.container_children??[]);
+    await registrarChamadas(sb,alvo.id,resultado.registros);
+    await patchAlvo(sb,alvo,{container_id:resultado.containerId,container_children:resultado.children??null,
+      estado:'container_aguardando',proxima_tentativa_em:emSegundos(ESPERA_CONTAINER_SEGUNDOS),
+      erro_codigo:null,erro_familia:null,erro_mensagem:null,lock_token:null,bloqueado_ate:null});
+    if(resultado.containerId!==CARROSSEL_FILHOS)await registrarEvento(sb,alvo.id,'container_criado',{container_id:resultado.containerId,children:resultado.children});
+    return {alvo_id:alvo.id,post_id:alvo.post_id,de:alvo.estado,para:'container_aguardando'};
+  }
   const status = await adaptador.verificarContainer(ctx, alvo.container_id);
   await registrarChamadas(sb, alvo.id, status.registros);
 
@@ -464,6 +491,7 @@ async function passoPublicar(
     );
   }
 
+  if(alvo.container_id===CARROSSEL_FILHOS)throw new FalhaPasso(erroPermanente('carrossel_sem_pai','Os arquivos ainda não formam um container de publicação.'));
   const { post, ctx, adaptador } = await carregarContexto(sb, alvo);
 
   if (dryRun) {
@@ -521,6 +549,11 @@ async function passoPublicar(
       legenda: legendaFinal(post),
     });
     await registrarChamadas(sb, alvo.id, resultado.registros);
+    if(resultado.aguardarConfirmacao){
+      await patchAlvo(sb,alvo,{estado:'publicando',proxima_tentativa_em:emSegundos(60),lock_token:null,bloqueado_ate:null});
+      await registrarEvento(sb,alvo.id,'publicacao_aguardando_confirmacao',{container_id:alvo.container_id});
+      return {alvo_id:alvo.id,post_id:alvo.post_id,de:alvo.estado,para:'publicando',nota:'Meta aceitou o pedido; aguardando confirmar publicação'};
+    }
     mediaId = resultado.mediaId;
   } catch (e) {
     if (recusaDefinitiva(e)) {
@@ -633,6 +666,22 @@ async function passoReconciliar(
 
   const status = await adaptador.verificarContainer(ctx, alvo.container_id);
   await registrarChamadas(sb, alvo.id, status.registros);
+
+  const reel=ctx.plataforma==='facebook'?idReelFacebook(alvo.container_id):null;
+  if(reel){
+    if(status.estado==='publicado'){
+      await patchAlvo(sb,alvo,{estado:'publicado',media_id_publicado:reel,publicado_em:new Date().toISOString(),proxima_tentativa_em:null,erro_codigo:null,erro_familia:null,erro_mensagem:null,lock_token:null,bloqueado_ate:null});
+      await registrarEvento(sb,alvo.id,'publicacao_confirmada',{media_id:reel});
+      return {alvo_id:alvo.id,post_id:alvo.post_id,de:alvo.estado,para:'publicado'};
+    }
+    // Uma resposta perdida não autoriza refazer o finish, nem usar outro
+    // vídeo recente como prova. Na dúvida, pausa para conferência manual.
+    const solicitado=await instanteDoEvento(sb,alvo.id,'publicacao_solicitada');
+    if(status.estado==='erro'||(solicitado&&Date.now()-solicitado.getTime()>IDADE_MAX_CONTAINER_MS))
+      throw new FalhaPasso(erroPermanente('fb_reel_sem_confirmacao','A Meta não confirmou a publicação deste Reel da Página. Confira a conta antes de reenviar.'));
+    await patchAlvo(sb,alvo,{estado:'publicando',proxima_tentativa_em:emSegundos(60),lock_token:null,bloqueado_ate:null});
+    return {alvo_id:alvo.id,post_id:alvo.post_id,de:alvo.estado,para:'publicando',nota:'Aguardando status explícito do mesmo ID de vídeo'};
+  }
 
   const desde = (await instanteDoEvento(sb, alvo.id, 'publicacao_solicitada')) ??
     new Date(alvo.atualizado_em);
