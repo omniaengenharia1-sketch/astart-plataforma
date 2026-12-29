@@ -54,3 +54,45 @@ test('adaptador envia opções na chamada real de criação, sem pedir mídia ex
   if(!oldDeno) delete (globalThis as unknown as {Deno?:unknown}).Deno;
  }
 });
+
+test('carrossel misto espera FINISHED, preserva ordem, e só então cria pai',async()=>{
+ const {adaptadorInstagram,avancarCarrosselMisto,CARROSSEL_FILHOS}=await import('./instagram.ts');
+ const fetchAnterior=globalThis.fetch, oldDeno=(globalThis as unknown as {Deno?:unknown}).Deno;
+ if(!oldDeno)(globalThis as unknown as {Deno:unknown}).Deno={env:{get:()=> 'v26.0'}};
+ const requests:{url:string;method:string;body:Record<string,string>}[]=[];
+ const respostas=[{id:'101'},{status_code:'IN_PROGRESS'},{status_code:'FINISHED'},{id:'102'},{id:'103'}];
+ globalThis.fetch=async(url,init)=>{requests.push({url:String(url),method:init?.method??'GET',body:init?.body?Object.fromEntries(init.body as URLSearchParams):{}});const d=respostas.shift();if(!d)throw Error('chamada extra');return new Response(JSON.stringify(d),{status:200});};
+ try{
+  const ctx={conta_social_id:'conta-ficticia',plataforma:'instagram' as const,ig_user_id:'123',page_id:null,access_token:'FICTICIO'};
+  const entrada={tipo:'carrossel' as const,legenda:'Pai',midias:[{ordem:0,url:'https://example.test/1.mp4',mime:'video/mp4',largura:1080,altura:1920,duracao_segundos:15},{ordem:1,url:'https://example.test/2.jpg',mime:'image/jpeg',largura:1080,altura:1080,duracao_segundos:null}]};
+  let r=await adaptadorInstagram.criarContainer(ctx,entrada);
+  assert.equal(r.containerId,CARROSSEL_FILHOS);assert.deepEqual(r.children,['101']);assert.equal(requests[0]?.body.media_type,'VIDEO');
+  r=await avancarCarrosselMisto(ctx,entrada,r.children!);
+  assert.equal(r.containerId,CARROSSEL_FILHOS);assert.equal(requests.length,2);
+  r=await avancarCarrosselMisto(ctx,entrada,r.children!);
+  assert.equal(r.containerId,CARROSSEL_FILHOS);assert.deepEqual(r.children,['101','102']);assert.equal(requests[3]?.body.image_url,entrada.midias[1]?.url);
+  r=await avancarCarrosselMisto(ctx,entrada,r.children!);
+  assert.equal(r.containerId,'103');assert.equal(requests[4]?.body.children,'101,102');assert.equal(requests[4]?.body.caption,'Pai');
+  assert.equal(r.aguardarProcessamento,true);assert.equal(requests.some(x=>x.url.includes('media_publish')),false);
+ }finally{globalThis.fetch=fetchAnterior;if(!oldDeno)delete(globalThis as unknown as {Deno?:unknown}).Deno;}
+});
+
+test('Reel Facebook experimental usa protocolo próprio e exige confirmação explícita', async()=>{
+ const {criarReelFacebook,verificarReelFacebook,finalizarReelFacebook,idReelFacebook,conferirReelFacebook}=await import('./facebook-reel.ts');
+ const fetchAnterior=globalThis.fetch, oldDeno=(globalThis as unknown as {Deno?:unknown}).Deno;
+ if(!oldDeno)(globalThis as unknown as {Deno:unknown}).Deno={env:{get:()=> 'v26.0'}};
+ const resposta=[{video_id:'101'},{success:true},{status:{video_status:'ready',publishing_phase:{publish_status:'draft'}}},{success:true},{status:{video_status:'ready',publishing_phase:{publish_status:'published'}}}];
+ const requests:{url:string;method:string;body:Record<string,string>;headers:Headers}[]=[];
+ globalThis.fetch=async(url,init)=>{requests.push({url:String(url),method:init?.method??'GET',body:init?.body?Object.fromEntries(init.body as URLSearchParams):{},headers:new Headers(init?.headers)});const d=resposta.shift();if(!d)throw Error('chamada extra');return new Response(JSON.stringify(d),{status:200});};
+ try{
+   const m={ordem:0,url:'https://example.test/reel.mp4',mime:'video/mp4',largura:1080,altura:1920,duracao_segundos:15};
+   assert.throws(()=>conferirReelFacebook({...m,duracao_segundos:91}));
+   const r=await criarReelFacebook('123','FICTICIO',m);
+   assert.equal(idReelFacebook(r.containerId),'101');assert.equal(r.aguardarProcessamento,true);assert.equal(requests[0]?.body.upload_phase,'start');
+   assert.equal(requests[1]?.url,'https://rupload.facebook.com/video-upload/v26.0/101');assert.equal(requests[1]?.headers.get('file_url'),m.url);
+   assert.equal(JSON.stringify(r.registros).includes(m.url),false);
+   assert.equal((await verificarReelFacebook('FICTICIO','101')).estado,'pronto');
+   const f=await finalizarReelFacebook('123','FICTICIO','101','Legenda');assert.equal(f.aguardarConfirmacao,true);assert.equal(requests[3]?.body.video_state,'PUBLISHED');
+   assert.equal((await verificarReelFacebook('FICTICIO','101')).estado,'publicado');
+ }finally{globalThis.fetch=fetchAnterior;if(!oldDeno)delete(globalThis as unknown as {Deno?:unknown}).Deno;}
+});

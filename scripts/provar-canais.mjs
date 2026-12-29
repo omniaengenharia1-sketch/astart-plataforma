@@ -165,6 +165,7 @@ function doFront() {
       publicavel: /publicavel:\s*true/.test(corpo),
       motivo: motivoDe(corpo),
       ...lim,
+      ...(plataforma==='facebook' && tipo==='carrossel' ? {natureza:'imagem'} : {}),
     });
   }
 
@@ -190,7 +191,7 @@ const CONSULTA = `
          l.maximo,
          l.natureza
     from public.formatos_suportados f
-    cross join lateral public.limites_de_midia(f.tipo) l
+    cross join lateral public.limites_de_midia_canal(f.tipo,f.plataforma) l
    order by 1, 2
 `;
 

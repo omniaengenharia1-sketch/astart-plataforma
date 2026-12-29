@@ -18,7 +18,7 @@ Revisão: 29/12/2026. Referência principal: [IG User Media](https://developers.
 | Reel de teste e estratégia de graduação | — | — | elegível | — | mapeado; validar conta/versão |
 | Declaração de IA | conforme API | pai | conforme API | confirmar formato | mapeada; validar versão |
 | Enquete na legenda / duração / incentivo a comentário | elegível | pai | elegível | não | documentados para Facebook Login; validar versão e conta. Nunca confundir com figurinha de Story |
-| Vídeo em carrossel | — | sim | — | — | ainda precisa de processamento assíncrono por filho; não liberar sem implementar máquina de estados |
+| Vídeo em carrossel | — | sim | — | — | máquina de estados por filho implementada em revisão; validar produção antes de ligar |
 | Música licenciada incorporada ao arquivo | — | — | sim | sim | existente |
 | Música do catálogo, figurinha de link, enquete ou localização do Story | — | — | nativo conforme formato | nativo | API não publica essas figurinhas; fluxo assistido existente |
 
@@ -29,6 +29,7 @@ Foto e álbum de fotos já funcionam. Texto/link de feed, CTA, localização/tag
 - Feed: /{page-id}/feed, texto/link/attached_media (confira requisitos de cada opção), inclusive o caminho sem mídia.
 - Vídeos/Reels: endpoints distintos e upload retomável; thumbnail de vídeo por endpoint específico, não cover_url de Instagram.
 - Stories: endpoints da Página distintos dos Stories do Instagram.
+- Reels da Página: protótipo do protocolo em três fases atrás de `META_FB_REELS_HOMOLOGADO`, desligado também no catálogo de canais até homologação real. Não habilitar por configuração isolada.
 
 ## Requisitos de aceite para liberar a atualização completa
 1. Capa armazenada separadamente no bucket privado, URL assinada somente na criação do container. Validação no banco, substituição/remoção segura.
@@ -43,3 +44,6 @@ Em 29/12, o diagnóstico do sistema aceitou o token System User sem expiração.
 
 ### Testes da prévia
 Build de exemplo e typecheck passaram; roteiro do compositor existente e roteiro de capa nova passaram no Chromium local. Seis testes de mapeamento/adapter com fetch fictício passaram. A migração foi exercitada em Postgres embutido descartável com fixture mínima (oito verificações); a suíte SQL integral deve rodar com as migrations completas. O worker passou no Deno check com tipos locais equivalentes do SDK porque o registro JSR estava indisponível; confirmar a resolução original/CI na revisão. Não houve chamada externa de publicação nos testes.
+
+### Revisão complementar (29/12)
+Carrossel misto Instagram: estados de processamento por filho e verificação antes de criar o pai; até dez mídias. Facebook e ausência de destino explícito recusam vídeos. Cenário local de navegador confirmou vídeo + foto, contador, agendamento de exemplo e acessibilidade sem violação grave. O SQL foi exercitado em Postgres embutido com dados fictícios, inclusive mudança de destino e autorização; o worker passou no Deno check com o mapeamento local do SDK. O protocolo experimental de Reels da Página foi ensaiado com respostas simuladas e continua desligado; nenhuma conta real foi usada nos testes. O catálogo não é prioritário para a agência atualmente (clientela de serviços), sem autorização de teste ou habilitação real. Permanecem em revisão: recursos específicos por slide, descoberta de localização, novos formatos e opções Facebook, e recursos Instagram condicionados à versão/escopo/conta. A suíte integral de banco e uma homologação real controlada ainda são requisitos para produção.

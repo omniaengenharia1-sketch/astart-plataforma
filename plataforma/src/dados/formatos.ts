@@ -62,12 +62,10 @@ export const FORMATOS: Record<TipoPeca, RegraDeFormato> = {
   },
   carrossel: {
     rotulo: 'Carrossel',
-    explica: 'várias fotos no feed',
+    explica: 'fotos ou vídeos no feed (Instagram)',
     minimo: 2,
     maximo: 10,
-    // Só imagem, e não é limitação da Meta: o adaptador ainda não sabe fazer
-    // filho de vídeo (0056). Enquanto não souber, a tela não promete.
-    natureza: 'imagem',
+    natureza: 'imagem_ou_video',
   },
   reel: {
     rotulo: 'Reel',
@@ -191,20 +189,13 @@ export const PEDE: Record<TipoPeca, string> = {
  * propósito: o modo exemplo tem de recusar com a frase que o banco recusaria,
  * senão o roteiro de navegador aprova um caminho que a produção reprova.
  */
-export function recusaDoArquivo(tipo: TipoPeca, mime: string): string | null {
+export function recusaDoArquivo(tipo: TipoPeca, mime: string, permiteCarrosselVideo = false): string | null {
   const r = FORMATOS[tipo];
   const ehImagem = mime.startsWith('image/');
   const ehVideo = mime.startsWith('video/');
 
-  // O carrossel primeiro, porque a recusa genérica não explicaria por que o
-  // Instagram aceita e a plataforma não.
-  if (tipo === 'carrossel' && ehVideo) {
-    return (
-      'Carrossel com video ainda nao sai por aqui — e limitacao nossa, nao da Meta. ' +
-      'Cada video de um carrossel precisa terminar de processar antes de o carrossel ser ' +
-      'montado, e o agendador ainda nao sabe esperar por isso. Ja esta na fila. ' +
-      'Por enquanto: carrossel de fotos, ou um Reel para o video.'
-    );
+  if (tipo === 'carrossel' && ehVideo && !permiteCarrosselVideo) {
+    return 'Carrossel com vídeo precisa ter apenas destinos Instagram. Para Facebook, mantenha só fotos; crie outra publicação para o vídeo.';
   }
   if (r.natureza === 'imagem' && !ehImagem) return `Peca de imagem aceita foto, nao ${mime}.`;
   if (r.natureza === 'video' && !ehVideo) return `Reel aceita video, nao ${mime}.`;

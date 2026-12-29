@@ -44,6 +44,8 @@ export interface Cota {
 
 export interface ResultadoPublicacao {
   mediaId: string;
+  /** Facebook Reels confirma o pedido antes de confirmar a publicação. */
+  aguardarConfirmacao?: boolean;
   registros: RegistroChamada[];
 }
 

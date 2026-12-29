@@ -5,6 +5,7 @@
  * divergissem, e a que divergisse seria a menos usada, descoberta por último.
  */
 import { useCallback, useEffect, useState } from 'react';
+import { contasDoCliente, publicacao } from '../dados/api';
 import { FORMATOS, PEDE } from '../dados/formatos';
 import {
   midiasDaPeca,
@@ -58,6 +59,20 @@ export function MidiaDaPecaPainel({
   equipe: boolean;
   aoMudar: () => void;
 }) {
+  const [carrosselVerificado, setCarrosselVerificado] = useState<string | null>(null);
+  const permiteCarrosselVideo = carrosselVerificado === peca.id;
+  useEffect(() => {
+    setCarrosselVerificado(null);
+    if (peca.tipo !== 'carrossel') return;
+    let vivo = true;
+    void Promise.all([publicacao(peca.id), contasDoCliente(clienteId)]).then(([p, contas]) => {
+      if (vivo && p?.contas.length && p.contas.every(id => contas.some(c => c.id === id && c.plataforma === 'instagram'))) {
+        setCarrosselVerificado(peca.id);
+      }
+    }).catch(() => {});
+    return () => { vivo = false; };
+  }, [peca.id, peca.tipo, clienteId]);
+  const pedeMidia=peca.tipo==='carrossel'&&!permiteCarrosselVideo?'de 2 a 10 fotos':PEDE[peca.tipo];
   const [midias, setMidias] = useState<MidiaDaPeca[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   // O que aconteceu com o arquivo sem ter dado errado — hoje, a conversão para
@@ -91,7 +106,7 @@ export function MidiaDaPecaPainel({
     for (const arquivo of Array.from(arquivos)) {
       try {
         setSubindo(0);
-        const aviso = await subirMidiaDaPeca(peca.id, clienteId, arquivo, setSubindo, peca.tipo);
+        const aviso = await subirMidiaDaPeca(peca.id, clienteId, arquivo, setSubindo, peca.tipo, permiteCarrosselVideo);
         if (aviso) novos.add(aviso);
       } catch (x) {
         setErro(x instanceof Error ? x.message : `Não consegui subir ${arquivo.name}.`);
@@ -152,7 +167,7 @@ export function MidiaDaPecaPainel({
     <div className="mt-3 border-t border-linha-fraca pt-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="rotulo-forte">arquivo</span>
-        <span className="rotulo">{peca.tipo} pede {PEDE[peca.tipo]}</span>
+        <span className="rotulo">{peca.tipo} pede {pedeMidia}</span>
       </div>
 
       {congelada ? (
@@ -273,7 +288,7 @@ export function MidiaDaPecaPainel({
           }
         >
           {subindo === null ? (
-            <span>arraste o arquivo aqui, ou clique para escolher — {PEDE[peca.tipo]}</span>
+            <span>arraste o arquivo aqui, ou clique para escolher — {pedeMidia}</span>
           ) : (
             <span className="numeros">subindo… {Math.round(subindo * 100)}%</span>
           )}
@@ -284,7 +299,7 @@ export function MidiaDaPecaPainel({
           <input
             type="file"
             multiple={FORMATOS[peca.tipo].maximo > 1}
-            accept={ACEITA[FORMATOS[peca.tipo].natureza]}
+            accept={ACEITA[peca.tipo==='carrossel'&&!permiteCarrosselVideo?'imagem':FORMATOS[peca.tipo].natureza]}
             className="hidden"
             onChange={(e) => void receber(e.target.files)}
           />

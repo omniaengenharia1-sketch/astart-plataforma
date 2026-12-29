@@ -222,21 +222,16 @@ Deno.test('carrossel com uma foto so e recusado: minimo e 2', async () => {
   }
 });
 
-Deno.test('carrossel com video e recusado nesta versao', async () => {
-  const espiao = espiar([{ id: 'f1' }]);
+Deno.test('carrossel misto cria só o primeiro filho antes de processar', async () => {
+  const espiao=espiar([{id:'101'}]);
   try {
-    const m = await recusa(() =>
-      adaptadorInstagram.criarContainer(CTX, {
-        tipo: 'carrossel',
-        legenda: '',
-        midias: [midia(0), midia(1, 'video/mp4')],
-      })
-    );
-    assertStringIncludes(m, 'so imagem');
-    assertEquals(espiao.pedidos.length, 0);
-  } finally {
-    espiao.restaurar();
-  }
+    const r=await adaptadorInstagram.criarContainer(CTX,{tipo:'carrossel',legenda:'Pai',midias:[midia(0,'video/mp4'),midia(1)]});
+    assertEquals(r.containerId,'ig-carrossel-filhos'); assertEquals(r.children,['101']);
+    assertEquals(r.aguardarProcessamento,true);
+    assertEquals(espiao.pedidos.length,1);
+    assertEquals(espiao.pedidos[0].corpo.media_type,'VIDEO');
+    assertEquals(espiao.pedidos[0].corpo.caption,undefined);
+  } finally {espiao.restaurar();}
 });
 
 // ---------------------------------------------------------------------------

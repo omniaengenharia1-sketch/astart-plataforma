@@ -47,17 +47,15 @@ export function ehImagem(mime: string): boolean {
 /**
  * Instagram. As quatro linhas descrevem o que `instagram.ts` faz de verdade.
  *
- * Carrossel aceita so imagem, e isso e uma limitacao NOSSA, nao da Meta: filho
- * de video precisa terminar de processar antes de o container pai ser criado, e
- * esperar por isso exigiria um estado novo na maquina do worker — a regra do
- * projeto proibe dormir dentro de uma invocacao. Entra quando o estado existir.
+ * Carrossel do Instagram aceita fotos e vídeos. O worker aguarda cada filho
+ * de vídeo antes de criar o pai. Facebook permanece somente fotos.
  */
 export const FORMATOS_INSTAGRAM: Record<string, RegraDeFormato> = {
   imagem: { minimo: 1, maximo: 1, natureza: 'imagem', publicavel: true },
   carrossel: {
     minimo: 2,
     maximo: 10,
-    natureza: 'imagem',
+    natureza: 'imagem_ou_video',
     publicavel: true,
   },
   reel: { minimo: 1, maximo: 1, natureza: 'video', publicavel: true },

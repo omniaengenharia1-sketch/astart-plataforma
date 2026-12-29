@@ -1,3 +1,4 @@
+import { criarReelFacebook, finalizarReelFacebook, idReelFacebook, verificarReelFacebook } from './facebook-reel.ts';
 /**
  * Publicar na Página do Facebook.
  *
@@ -213,6 +214,13 @@ export const adaptadorFacebook: AdaptadorPlataforma = {
    */
   async criarContainer(ctx: ContextoConta, entrada: EntradaContainer): Promise<ResultadoContainer> {
     const pageId = exigirPageId(ctx);
+    // Canal experimental ainda desligado no catálogo e no worker.
+    if(entrada.tipo==='reel' && Deno.env.get('META_FB_REELS_HOMOLOGADO')==='true'){
+      if(entrada.midias.length!==1)throw new FalhaPasso(erroPermanente('fb_reel_um_video','Escolha exatamente um vídeo para o Reel da Página.'));
+      const {token,registros}=await tokenDaPagina(ctx);
+      const resultado=await criarReelFacebook(pageId,token,entrada.midias[0]!);
+      return {...resultado,registros:[...registros,...resultado.registros]};
+    }
     conferirMidias(entrada.tipo, entrada.midias);
 
     const { token, registros } = await tokenDaPagina(ctx);
@@ -252,6 +260,12 @@ export const adaptadorFacebook: AdaptadorPlataforma = {
    * publicar um post sem imagem.
    */
   async verificarContainer(ctx: ContextoConta, containerId: string): Promise<StatusContainer> {
+    const reel=idReelFacebook(containerId);
+    if(reel){
+      const {token,registros}=await tokenDaPagina(ctx);
+      const r=await verificarReelFacebook(token,reel);
+      return {...r,registros:[...registros,...r.registros]};
+    }
     const primeira = containerId.split(SEPARADOR)[0] ?? '';
 
     if (!primeira) {
@@ -319,6 +333,13 @@ export const adaptadorFacebook: AdaptadorPlataforma = {
       );
     }
 
+    const reel=idReelFacebook(containerId);
+    if(reel){
+      if(Deno.env.get('META_FB_REELS_HOMOLOGADO')!=='true')throw new FalhaPasso(erroPermanente('fb_reels_desligado','Reels da Página ainda não foram homologados.'));
+      const {token,registros}=await tokenDaPagina(ctx);
+      const r=await finalizarReelFacebook(pageId,token,reel,entrada.legenda);
+      return {...r,registros:[...registros,...r.registros]};
+    }
     const fotos = containerId.split(SEPARADOR).filter((x) => x.trim() !== '');
     if (fotos.length === 0) {
       throw new FalhaPasso(

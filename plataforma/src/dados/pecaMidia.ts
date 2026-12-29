@@ -45,7 +45,7 @@ function exemploDaPeca(postId: string): MidiaDaPeca[] {
   return EXEMPLO.get(postId) ?? [];
 }
 
-function subirExemplo(postId: string, tipo: TipoPeca, arquivo: File): void {
+function subirExemplo(postId: string, tipo: TipoPeca, arquivo: File, permiteCarrosselVideo:boolean): void {
   const regra = FORMATOS[tipo];
   const lista = exemploDaPeca(postId);
 
@@ -54,7 +54,7 @@ function subirExemplo(postId: string, tipo: TipoPeca, arquivo: File): void {
   }
 
   // A mesma recusa que a `registrar_midia_post` daria, com a mesma frase.
-  const recusa = recusaDoArquivo(tipo, arquivo.type);
+  const recusa = recusaDoArquivo(tipo, arquivo.type, permiteCarrosselVideo);
   if (recusa) throw new FalhaDeMidia(recusa);
 
   // O modo exemplo recusa pelo MESMO tamanho que a produção. Sem isto, o
@@ -126,6 +126,7 @@ export async function subirMidiaDaPeca(
   original: File,
   aoProgredir: (fracao: number) => void,
   tipo: TipoPeca = 'imagem',
+  permiteCarrosselVideo = false,
 ): Promise<string | null> {
   // A CONVERSÃO VEM ANTES DO `if (!sb)`, de propósito: é o caminho real e o
   // modo exemplo têm de passar pela mesma régua. Modo exemplo mais generoso
@@ -139,6 +140,8 @@ export async function subirMidiaDaPeca(
   // ANTES DE QUALQUER SUBIDA, e antes do `if (!sb)`: é a única recusa que não
   // custa a espera. O armazenamento só responde depois de receber o arquivo
   // inteiro — num vídeo de 128 MB, minutos para ouvir "não".
+  const incompatibilidade = recusaDoArquivo(tipo, arquivo.type || (ehVideo(arquivo) ? 'video/mp4' : 'image/jpeg'), permiteCarrosselVideo);
+  if(incompatibilidade)throw new FalhaDeMidia(incompatibilidade);
   const grandeDemais = recusaPorTamanho(arquivo.type, arquivo.size);
   if (grandeDemais) throw new FalhaDeMidia(grandeDemais);
 
@@ -152,7 +155,7 @@ export async function subirMidiaDaPeca(
 
   if (!sb) {
     aoProgredir(0.4);
-    subirExemplo(postId, tipo, arquivo);
+    subirExemplo(postId, tipo, arquivo, permiteCarrosselVideo);
     aoProgredir(1);
     return aviso;
   }
