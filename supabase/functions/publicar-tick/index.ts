@@ -126,7 +126,7 @@ async function carregarContexto(
     .from('posts')
     // Uma linha so: o supabase-js LE este literal para inferir o tipo da
     // resposta, e a string montada com `+` vira `GenericStringError`.
-    .select('id, cliente_id, titulo_interno, tipo, legenda, hashtags, hashtags_no_comentario, primeiro_comentario, agendado_para, status')
+    .select('id, cliente_id, titulo_interno, tipo, legenda, hashtags, hashtags_no_comentario, primeiro_comentario, agendado_para, status, meta_opcoes')
     .eq('id', alvo.post_id)
     .single();
 
@@ -343,10 +343,23 @@ async function passoCriarContainer(
     ttl_url_segundos: TTL_URL_ASSINADA,
   });
 
+  let capaUrl: string | undefined;
+  const opcoesMeta = ctx.plataforma === 'instagram' ? post.meta_opcoes : undefined;
+  if(opcoesMeta && ['teste','parceria_paga','patrocinadores','gerado_ia','enquete','enquete_aberta','incentivo_comentario','produtos'].some(k=>Object.hasOwn(opcoesMeta,k))) throw new FalhaPasso(erroPermanente('opcao_meta_nao_homologada','Este recurso ainda precisa de validação na conta Meta.'));
+  if (opcoesMeta?.capa_caminho) {
+    const prefixo = `${post.cliente_id}/${post.id}/capa-`;
+    if (post.tipo !== 'reel' || !opcoesMeta.capa_caminho.startsWith(prefixo) || !/^[0-9a-f-]{36}\.jpg$/.test(opcoesMeta.capa_caminho.slice(prefixo.length))) {
+      throw new FalhaPasso(erroPermanente('capa_invalida','A capa não pertence a esta publicação.'));
+    }
+    const {data,error} = await sb.storage.from('midias-posts').createSignedUrl(opcoesMeta.capa_caminho,TTL_URL_ASSINADA);
+    if(error || !data?.signedUrl) throw new FalhaPasso(erroPermanente('capa_inacessivel','A imagem de capa não está acessível.'));
+    capaUrl = data.signedUrl;
+  }
   const resultado = await adaptador.criarContainer(ctx, {
     tipo: post.tipo,
     legenda: legendaFinal(post),
     midias: entradas,
+    opcoesMeta, capaUrl,
   });
 
   await registrarChamadas(sb, alvo.id, resultado.registros);

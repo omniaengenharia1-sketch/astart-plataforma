@@ -1,0 +1,30 @@
+import { abrirNavegador } from './navegador.mjs';
+import assert from 'node:assert/strict';
+const base=process.env.BASE??'http://localhost:4178';
+const br=await abrirNavegador(), ctx=await br.newContext({viewport:{width:1350,height:2400}}), p=await ctx.newPage();
+try {
+ await p.goto(base);
+ await p.getByText('entrar como direção').click();
+ await p.goto(base+'/clientes/exemplo-mor/calendario');
+ await p.getByText('onde publica').waitFor();
+ await p.getByRole('button',{name:'Conectar conta'}).click();
+ await p.getByRole('button',{name:'Ligar o Instagram'}).first().click();
+ await p.getByRole('button',{name:'Nova publicação'}).click();
+ await p.getByLabel('Nome interno').fill('Reel de teste das opções Meta');
+ await p.getByRole('button',{name:'Reel',exact:true}).click();
+ await p.getByRole('button',{name:'Criar rascunho'}).click();
+ await p.getByText('arraste o arquivo aqui',{exact:false}).waitFor();
+ await p.locator('input[type=file]').first().setInputFiles({name:'video.mp4',mimeType:'video/mp4',buffer:Buffer.from([0])});
+ await p.getByText('Configurações avançadas do Instagram',{exact:true}).click();
+ await p.getByLabel('Capa do Reel').selectOption('imagem');
+ await p.getByLabel('Imagem da capa').setInputFiles(process.env.CAPA_TESTE??{name:'capa.jpg',mimeType:'image/jpeg',buffer:Buffer.from('/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwcJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPDs0NDP/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAX/xAAVEAEBAAAAAAAAAAAAAAAAAAAAAf/EABUBAQEAAAAAAAAAAAAAAAAAAAAB/8QAFREBAQAAAAAAAAAAAAAAAAAAAAH/2gAMAwEAAhEDEQA/AJQA/9k=','base64')});
+ await p.getByAltText('Prévia vertical da capa').waitFor();
+ assert.equal(await p.getByRole('button',{name:'Postar agora',exact:true}).isDisabled(),true);
+ await p.getByLabel('Nome do áudio original').fill('Áudio de exemplo');
+ await p.getByLabel('Colaboradores').fill('perfil.exemplo');
+ await p.getByRole('button',{name:'Salvar opções do Instagram'}).click();
+ await p.getByText('Opções salvas.',{exact:true}).waitFor();
+ assert.equal(await p.getByRole('button',{name:'Postar agora',exact:true}).isDisabled(),false);
+ if(process.env.PREVIA) await p.locator('details',{hasText:'Configurações avançadas do Instagram'}).screenshot({path:process.env.PREVIA,style:'nav { position: static !important; }'});
+ console.log('OK: prévias, salvar capa separada e bloquear agendamento sem salvar. Nenhuma publicação real.');
+}finally{await br.close()}

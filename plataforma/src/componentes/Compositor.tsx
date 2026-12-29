@@ -29,6 +29,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Botao } from './Botao';
 import { Marca } from './Bloco';
 import { Campo, Entrada } from './Campo';
+import { OpcoesMeta } from './OpcoesMeta';
 import { MidiaDaPecaPainel } from './MidiaDaPeca';
 import { RecursosPublicacao, EditorTrilha, type ModoPublicacao } from './RecursosPublicacao';
 import { RECURSOS_VAZIOS, criarAssistida, programarAssistida, encerrarAssistida, temRecurso, linkValido } from '../dados/assistida';
@@ -98,6 +99,7 @@ export function Compositor({
   // saiu. Confirmacao que desaparece com a tela e confirmacao que nao
   // aconteceu. Quem fecha e ela, depois de ler.
   const [pronto, setPronto] = useState(false);
+  const [metaPendente,setMetaPendente]=useState(false);
 
   useEffect(() => {
     void canaisDoCliente(clienteId)
@@ -460,6 +462,7 @@ export function Compositor({
             />
           )}
 
+          {postId && modo!=='assistida' && escolhidas.some(id=>canais?.some(c=>c.contaId===id&&c.plataforma==='instagram')) && <OpcoesMeta postId={postId} clienteId={clienteId} tipo={tipo} travado={pronto||ocupado} aoPendente={setMetaPendente}/>}
           <Campo id="pub-quando" rotulo="Quando" dica={`no fuso do cliente · ${PEDE[tipo]}`}>
             <Entrada
               id="pub-quando"
@@ -471,6 +474,7 @@ export function Compositor({
         </div>
       </div>
 
+      {metaPendente && <p className="legenda mt-2">Salve as opções avançadas antes de publicar ou agendar.</p>}
       {erro && (
         <p
           role="alert"
@@ -509,12 +513,12 @@ export function Compositor({
           <>
             <Botao
               variante="primario"
-              disabled={ocupado || faltaMidia > 0}
+              disabled={ocupado || faltaMidia > 0 || metaPendente}
               onClick={() => void agendar(false)}
             >
               {ocupado ? 'Salvando…' : modo==='assistida' ? 'Programar lembrete' : 'Agendar'}
             </Botao>
-            {modo!=='assistida'&&<Botao disabled={ocupado || faltaMidia > 0} onClick={() => void agendar(true)}>Postar agora</Botao>}
+            {modo!=='assistida'&&<Botao disabled={ocupado || faltaMidia > 0 || metaPendente} onClick={() => void agendar(true)}>Postar agora</Botao>}
             {/* APAGAR.
                 Ate a 0073 nao existia: dava para criar peca e nunca desfazer,
                 e a dona ficou com tres rascunhos presos na conta. Fica por

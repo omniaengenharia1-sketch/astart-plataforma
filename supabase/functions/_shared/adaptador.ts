@@ -1,3 +1,4 @@
+import type { OpcoesMeta } from './meta/opcoes.ts';
 import type { RegistroChamada } from './graph.ts';
 import type { ContextoConta, PlataformaSocial, TipoPost } from './tipos.ts';
 
@@ -15,6 +16,8 @@ export interface EntradaContainer {
   tipo: TipoPost;
   legenda: string;
   midias: MidiaEntrada[];
+  opcoesMeta?: OpcoesMeta;
+  capaUrl?: string;
 }
 
 export type EstadoContainer = 'processando' | 'pronto' | 'publicado' | 'erro';

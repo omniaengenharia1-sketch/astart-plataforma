@@ -1,3 +1,4 @@
+import type { OpcoesMeta } from './meta/opcoes.ts';
 // Tipos espelhando o schema. Mantidos a mao de proposito: a Edge Function nao
 // depende de geracao de tipos para subir.
 
@@ -56,6 +57,7 @@ export interface Post {
   legenda: string;
   /** So as hashtags, sem a legenda. Quem junta e o worker (0046). */
   hashtags: string;
+  meta_opcoes?: OpcoesMeta;
   /** Hashtags no primeiro comentario, para a legenda ficar limpa no feed. */
   hashtags_no_comentario: boolean;
   primeiro_comentario: string | null;

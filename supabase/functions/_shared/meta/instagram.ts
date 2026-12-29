@@ -1,3 +1,4 @@
+import { parametrosInstagram } from './opcoes.ts';
 import { chamarGraph, type RegistroChamada } from '../graph.ts';
 import { erroPermanente, FalhaPasso } from '../erros.ts';
 import type {
@@ -121,6 +122,8 @@ export const adaptadorInstagram: AdaptadorPlataforma = {
     conferirMidias(entrada.tipo, entrada.midias);
 
     const legenda = entrada.legenda || undefined;
+    const extras = parametrosInstagram(entrada.tipo, entrada.opcoesMeta, entrada.capaUrl);
+    if (entrada.opcoesMeta?.quadro_ms !== undefined && entrada.midias[0]?.duracao_segundos != null && entrada.opcoesMeta.quadro_ms >= entrada.midias[0].duracao_segundos * 1000) throw new FalhaPasso(erroPermanente('quadro_invalido', 'O quadro escolhido fica fora do vídeo.'));
     const ordenadas = [...entrada.midias].sort((a, b) => a.ordem - b.ordem);
 
     if (entrada.tipo === 'carrossel') {
@@ -147,7 +150,7 @@ export const adaptadorInstagram: AdaptadorPlataforma = {
         caminho: `${igUserId}/media`,
         token: ctx.access_token,
         operacao: 'ig.criar_container_carrossel',
-        corpo: { media_type: 'CAROUSEL', children: filhos.join(','), caption: legenda },
+        corpo: { media_type: 'CAROUSEL', children: filhos.join(','), caption: legenda, ...extras },
       });
       registros.push(registro);
 
@@ -169,7 +172,7 @@ export const adaptadorInstagram: AdaptadorPlataforma = {
         caminho: `${igUserId}/media`,
         token: ctx.access_token,
         operacao: 'ig.criar_container_reel',
-        corpo: { media_type: 'REELS', video_url: midia.url, caption: legenda },
+        corpo: { media_type: 'REELS', video_url: midia.url, caption: legenda, ...extras },
       });
 
       // Video SEMPRE processa. Sem isto o `media_publish` sai antes da hora e a
@@ -191,8 +194,8 @@ export const adaptadorInstagram: AdaptadorPlataforma = {
         // Story nao leva legenda: a Meta descarta o campo. Mandar seria sujar o
         // log com um parametro que nao faz nada.
         corpo: video
-          ? { media_type: 'STORIES', video_url: midia.url }
-          : { media_type: 'STORIES', image_url: midia.url },
+          ? { media_type: 'STORIES', video_url: midia.url, ...extras }
+          : { media_type: 'STORIES', image_url: midia.url, ...extras },
       });
 
       return {
@@ -207,7 +210,7 @@ export const adaptadorInstagram: AdaptadorPlataforma = {
       caminho: `${igUserId}/media`,
       token: ctx.access_token,
       operacao: 'ig.criar_container_imagem',
-      corpo: { image_url: midia.url, caption: legenda },
+      corpo: { image_url: midia.url, caption: legenda, ...extras },
     });
 
     // Imagem nao passa por processamento assincrono: ja nasce pronta.
